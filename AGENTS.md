@@ -48,10 +48,15 @@ Helpagen is a work-hour estimation and task management system for web developmen
 
 Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware` and enforce role checks on server-side actions.
 
-- **Admin (`role = 'admin'`):** create and edit staff, configure `daily_effective_hours`, manage holidays manually or sync national holidays from `https://vercel.app`, review customer submissions, adjust classification, assign staff, see estimated start/end dates, and view each staff member's real working-hour capacity for the current month.
+- **Admin (`role = 'admin'`):** create and edit staff, configure `daily_effective_hours`, manage holidays manually or sync national holidays from `https://api-harilibur.pages.dev/api?year={year}` with the GitHub calendar fallback documented below, review customer submissions, adjust classification, assign staff, see estimated start/end dates, and view each staff member's real working-hour capacity for the current month.
 - **Staff (`role = 'staff'`):** see their assigned task queue and deadlines, move tasks from `in_progress` to `completed`, and record daily `work_logs` that reduce task `remaining_hours`.
 - **Customer (`role = 'customer'`):** submit a `new_program` ticket to create a project and its initial task, or a `modification` ticket for an existing project they own. They can view submission status, assigned staff, and `estimated_end_date`.
 
+
+### Holiday Sync Sources
+
+- The `holidays:sync {year?}` command uses the Cloudflare Pages endpoint `https://api-harilibur.pages.dev/api?year={year}` as its primary source. It returns rows with `holiday_date`, `holiday_name`, and `is_national_holiday`; store national rows in `holidays` without duplicates.
+- If the primary endpoint fails, times out, or provides no valid national rows, fall back to `https://raw.githubusercontent.com/guangrei/APIHariLibur_V2/main/calendar.json`. This calendar is keyed by ISO date; import only dates in the requested year with `holiday = true`, and use the `summary` values as the holiday description.
 ### Category-Based Requests and Staff Assignment
 
 - Categories represent service areas such as `WiFi`, `Web Development`, `Jaringan`, and `Database`. Each staff member may have one specialization through nullable `users.category_id`; customer projects and tasks must each reference their service category.
@@ -78,6 +83,17 @@ Use these fields and constraints when implementing or changing the corresponding
 - Do not delete Laravel's three default migrations for `users`, `cache`, and `jobs`. Keep `categories` available before adding category foreign keys; create migrations for the five Helpagen tables: `categories`, `holidays`, `projects`, `tasks`, and `work_logs`. Add the nullable staff category foreign key only after the `categories` table exists.
 - After adding or changing migrations and seeders, run `php artisan migrate:fresh --seed` when the local database is available, and report the result. This command drops and recreates local tables, so confirm the configured database is the intended development database before running it.
 
+
+### Development Seed Accounts
+
+`DatabaseSeeder` creates these local demo accounts; every account uses the password `password`:
+
+- Admin: `admin@gmail.com`
+- Staff 1 (Budi Santoso): `bud@gmail.com`
+- Staff 2 (Siti Rahma): `siti@gmail.com`
+- Staff 3 (Andi Wijaya): `andi@gmail.com`
+- Customer 1 (PT Maju Jaya): `majujaya@gmail.com`
+- Customer 2 (PT Mundur Jaya): `mundurjaya@gmail.com`
 ### Evolving Project Instructions
 
 Helpagen requirements may be added or changed over time. Treat the latest explicit user direction as authoritative, update this file when the user asks to record a lasting project rule, and keep it consistent with the implemented schema and behavior. If new requirements conflict with existing rules, identify the conflict and follow the user's latest direction; update or remove obsolete guidance rather than letting this file become contradictory. Do not assume today's requirements are permanent when the user later changes them.

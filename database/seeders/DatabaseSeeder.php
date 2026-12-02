@@ -12,17 +12,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $categories = collect([
-            ['name' => 'WiFi', 'description' => 'Instalasi dan konfigurasi jaringan WiFi.'],
-            ['name' => 'Web Development', 'description' => 'Pembuatan dan pengembangan aplikasi web.'],
-            ['name' => 'Jaringan', 'description' => 'Infrastruktur dan pemeliharaan jaringan.'],
-            ['name' => 'Database', 'description' => 'Perancangan dan pengelolaan database.'],
-        ])->mapWithKeys(fn (array $category) => [
-            $category['name'] => Category::firstOrCreate(['name' => $category['name']], ['description' => $category['description']]),
-        ]);
+        $wifi = Category::create(['name' => 'WiFi', 'description' => 'Instalasi dan konfigurasi jaringan WiFi.']);
+        $webDevelopment = Category::create(['name' => 'Web Development', 'description' => 'Pembuatan dan pengembangan aplikasi web.']);
+        $network = Category::create(['name' => 'Jaringan', 'description' => 'Infrastruktur dan pemeliharaan jaringan.']);
 
         User::create([
-            'name' => 'Administrator',
+            'name' => 'Admin Helpagen',
             'email' => 'admin@gmail.com',
             'password' => Hash::make('password'),
             'role' => 'admin',
@@ -30,9 +25,9 @@ class DatabaseSeeder extends Seeder
         ]);
 
         foreach ([
-            ['name' => 'Staff Satu', 'email' => 'staff1@gmail.com', 'category_id' => $categories['WiFi']->id],
-            ['name' => 'Staff Dua', 'email' => 'staff2@gmail.com', 'category_id' => $categories['Web Development']->id],
-            ['name' => 'Staff Tiga', 'email' => 'staff3@gmail.com', 'category_id' => $categories['Jaringan']->id],
+            ['name' => 'Budi Santoso', 'email' => 'bud@gmail.com', 'category_id' => $wifi->id],
+            ['name' => 'Siti Rahma', 'email' => 'siti@gmail.com', 'category_id' => $webDevelopment->id],
+            ['name' => 'Andi Wijaya', 'email' => 'andi@gmail.com', 'category_id' => $network->id],
         ] as $staff) {
             User::create($staff + [
                 'password' => Hash::make('password'),
@@ -42,8 +37,8 @@ class DatabaseSeeder extends Seeder
         }
 
         foreach ([
-            ['name' => 'Customer Satu', 'email' => 'customer1@gmail.com'],
-            ['name' => 'Customer Dua', 'email' => 'customer2@gmail.com'],
+            ['name' => 'PT Maju Jaya', 'email' => 'majujaya@gmail.com'],
+            ['name' => 'PT Mundur Jaya', 'email' => 'mundurjaya@gmail.com'],
         ] as $customer) {
             User::create($customer + [
                 'password' => Hash::make('password'),

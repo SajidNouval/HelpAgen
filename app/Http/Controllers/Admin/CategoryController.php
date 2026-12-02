@@ -41,8 +41,8 @@ class CategoryController extends Controller
 
     public function destroy(Category $category): RedirectResponse
     {
-        if ($category->projects()->exists() || $category->tasks()->exists()) {
-            return back()->with('error', 'Kategori tidak dapat dihapus karena sudah digunakan proyek atau tugas.');
+        if ($category->staff()->exists() || $category->projects()->exists() || $category->tasks()->exists()) {
+            return back()->with('error', 'Kategori tidak dapat dihapus karena sudah digunakan staff, proyek, atau tugas.');
         }
 
         $category->delete();

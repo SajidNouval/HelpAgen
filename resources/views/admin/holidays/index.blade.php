@@ -8,13 +8,13 @@
                 <form method="POST" action="{{ route('admin.holidays.store') }}" class="mt-4 grid gap-4 sm:grid-cols-2">@csrf
                     <label class="text-sm font-medium">Tanggal<input type="date" name="holiday_date" value="{{ old('holiday_date') }}" required class="mt-1 w-full rounded-lg border-gray-300"></label>
                     <label class="text-sm font-medium">Keterangan<input name="description" value="{{ old('description') }}" required maxlength="255" class="mt-1 w-full rounded-lg border-gray-300"></label>
-                    <button class="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white sm:col-span-2">Simpan tanggal libur</button>
+                    <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white sm:col-span-2">Simpan tanggal libur</button>
                 </form>
             </section>
             <section class="rounded-2xl bg-indigo-700 p-6 text-white">
                 <h2 class="text-lg font-semibold">Sinkron libur nasional</h2>
                 <p class="mt-2 text-sm text-indigo-100">Ambil kalender libur nasional dan cuti bersama untuk tahun {{ now(config('app.timezone'))->year }}.</p>
-                <form method="POST" action="{{ route('admin.holidays.sync') }}" class="mt-5">@csrf<button class="rounded-lg bg-white px-4 py-2 font-semibold text-indigo-700">Sync Libur Nasional</button></form>
+                <form method="POST" action="{{ route('admin.holidays.sync') }}" class="mt-5">@csrf<button type="submit" class="rounded-lg bg-white px-4 py-2 font-semibold text-indigo-700">Sync Libur Nasional</button></form>
             </section>
         </div>
         <section class="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -25,9 +25,9 @@
                         <form method="POST" action="{{ route('admin.holidays.update', $holiday) }}" class="grid gap-3 md:col-span-2 md:grid-cols-[1fr_2fr_auto]">@csrf @method('PUT')
                             <input type="date" name="holiday_date" value="{{ $holiday->holiday_date->toDateString() }}" required class="rounded-lg border-gray-300 text-sm">
                             <input name="description" value="{{ $holiday->description }}" required class="rounded-lg border-gray-300 text-sm">
-                            <button class="rounded-lg border border-gray-300 px-3 py-2 text-sm">Simpan</button>
+                            <button type="submit" class="rounded-lg border border-gray-300 px-3 py-2 text-sm">Simpan</button>
                         </form>
-                        <form method="POST" action="{{ route('admin.holidays.destroy', $holiday) }}" onsubmit="return confirm('Hapus tanggal libur ini?')">@csrf @method('DELETE')<button class="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700">Hapus</button></form>
+                        <form method="POST" action="{{ route('admin.holidays.destroy', $holiday) }}" onsubmit="return confirm('Hapus tanggal libur ini?')">@csrf @method('DELETE')<button type="submit" class="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700">Hapus</button></form>
                     </div>
                 @empty <p class="p-6 text-sm text-gray-500">Belum ada tanggal libur.</p> @endforelse
             </div>

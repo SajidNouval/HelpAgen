@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Holiday;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\WorkHourCalculator;
@@ -36,41 +35,48 @@ class TaskAssignmentController extends Controller
 
     public function preview(Request $request, Task $task, WorkHourCalculator $calculator): JsonResponse
     {
-        $validated = $request->validate(['staff_id' => ['required', 'exists:users,id']]);
+        $validated = $request->validate([
+            'staff_id' => ['required', 'exists:users,id'],
+            'classification' => ['nullable', Rule::in(['minor', 'major'])],
+        ]);
         $staff = User::query()
             ->where('role', 'staff')
             ->where('category_id', $task->category_id)
             ->findOrFail($validated['staff_id']);
-
-        $estimate = $calculator->calculateSchedule($staff, $task->classification);
+        $classification = $validated['classification'] ?? $task->classification;
+        $estimate = $calculator->calculateSchedule($staff, $classification);
 
         return response()->json([
             'start_date' => $estimate['start_date']->toDateString(),
             'estimated_end_date' => $estimate['estimated_end_date']->toDateString(),
+            'estimated_hours' => $estimate['estimated_hours'],
         ]);
     }
 
-    public function assign(Request $request, Task $task, WorkHourCalculator $calculator): RedirectResponse
+    public function assign(Request $request, Task $task): RedirectResponse
     {
         $validated = $request->validate([
             'staff_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query
                 ->where('role', 'staff')
                 ->where('category_id', $task->category_id))],
-        ], ['staff_id.exists' => 'Pilih staff dengan spesialisasi kategori yang sesuai.']);
+            'classification' => ['required', Rule::in(['minor', 'major'])],
+        ], [
+            'staff_id.required' => 'Pilih staff untuk tugas ini.',
+            'staff_id.exists' => 'Pilih staff dengan spesialisasi kategori yang sesuai.',
+            'classification.required' => 'Pilih klasifikasi tugas.',
+            'classification.in' => 'Klasifikasi harus Minor atau Major.',
+        ]);
 
-        DB::transaction(function () use ($task, $validated, $calculator): void {
+        DB::transaction(function () use ($task, $validated): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_if($lockedTask->staff_id !== null || $lockedTask->status === Task::STATUS_COMPLETED, 409, 'Tugas ini sudah ditangani.');
 
             $staff = User::query()->where('role', 'staff')->findOrFail($validated['staff_id']);
             abort_unless((int) $staff->category_id === (int) $lockedTask->category_id, 422, 'Kategori spesialisasi staff tidak sesuai.');
 
-            $estimate = $calculator->calculateSchedule($staff, $lockedTask->classification);
-            $lockedTask->update([
-                'staff_id' => $staff->id,
-                'start_date' => $estimate['start_date']->toDateString(),
-                'estimated_end_date' => $estimate['estimated_end_date']->toDateString(),
-            ]);
+            $lockedTask->classification = $validated['classification'];
+            $lockedTask->staff_id = $staff->id;
+            $lockedTask->save();
         });
 
         return back()->with('success', 'Tugas berhasil diberikan kepada staff dengan estimasi tanggal selesai.');

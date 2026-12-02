@@ -9,6 +9,7 @@ use Illuminate\Console\Command as ConsoleCommand;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class HolidayController extends Controller

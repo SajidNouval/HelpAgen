@@ -3,8 +3,8 @@
     <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" x-data="{ tab: 'new' }">
         <x-flash-messages />
         <div class="mb-6 flex flex-wrap gap-3" role="tablist" aria-label="Jenis pengajuan">
-            <button type="button" role="tab" :aria-selected="tab === 'new'" @click="tab = 'new'" :class="tab === 'new' ? 'bg-indigo-700 text-white shadow-sm' : 'border border-gray-300 bg-white text-gray-700'" class="rounded-xl px-5 py-3 text-sm font-semibold">A. Ajukan Proyek Baru</button>
-            <button type="button" role="tab" :aria-selected="tab === 'modification'" @click="tab = 'modification'" :class="tab === 'modification' ? 'bg-indigo-700 text-white shadow-sm' : 'border border-gray-300 bg-white text-gray-700'" class="rounded-xl px-5 py-3 text-sm font-semibold">B. Modifikasi / Chain Proyek</button>
+            <button type="button" role="tab" class="rounded-xl px-5 py-3 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2" :aria-selected="tab === 'new'" @click="tab = 'new'" :class="tab === 'new' ? 'bg-indigo-700 text-white shadow-sm ring-2 ring-indigo-700 ring-offset-2' : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'">A. Ajukan Proyek Baru</button>
+            <button type="button" role="tab" class="rounded-xl px-5 py-3 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2" :aria-selected="tab === 'modification'" @click="tab = 'modification'" :class="tab === 'modification' ? 'bg-indigo-700 text-white shadow-sm ring-2 ring-indigo-700 ring-offset-2' : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'">B. Modifikasi / Chain Proyek</button>
         </div>
         <section x-show="tab === 'new'" class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <div class="max-w-2xl"><p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Proyek baru</p><h2 class="mt-1 text-xl font-bold">Ceritakan kebutuhan Anda</h2><p class="mt-1 text-sm text-gray-500">Pengajuan akan masuk ke admin untuk dipasangkan dengan staff spesialis kategori.</p></div>
@@ -18,7 +18,7 @@
                     <label class="flex cursor-pointer gap-3 rounded-xl border p-4 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"><input type="radio" name="classification" value="minor" required @checked(old('classification', 'minor') === 'minor') class="mt-1 text-indigo-600"><span><strong class="block">Minor</strong><span class="text-sm text-gray-500">2 minggu · 80 jam efektif</span></span></label>
                     <label class="flex cursor-pointer gap-3 rounded-xl border p-4 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"><input type="radio" name="classification" value="major" required @checked(old('classification') === 'major') class="mt-1 text-indigo-600"><span><strong class="block">Major</strong><span class="text-sm text-gray-500">1,5 bulan · 240 jam efektif</span></span></label>
                 </div></fieldset>
-                <div class="md:col-span-2"><button @disabled($categories->isEmpty()) class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-gray-300">Submit Pengajuan</button></div>
+                <div class="md:col-span-2"><button type="submit" @disabled($categories->isEmpty()) class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-gray-300">Kirim Pengajuan</button></div>
             </form>
         </section>
         <section x-show="tab === 'modification'" x-cloak class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -34,7 +34,7 @@
                         <label class="flex cursor-pointer gap-3 rounded-xl border p-4 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"><input type="radio" name="classification" value="minor" required @checked(old('classification', 'minor') === 'minor') class="mt-1 text-indigo-600"><span><strong class="block">Minor</strong><span class="text-sm text-gray-500">2 minggu · 80 jam efektif</span></span></label>
                         <label class="flex cursor-pointer gap-3 rounded-xl border p-4 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"><input type="radio" name="classification" value="major" required @checked(old('classification') === 'major') class="mt-1 text-indigo-600"><span><strong class="block">Major</strong><span class="text-sm text-gray-500">1,5 bulan · 240 jam efektif</span></span></label>
                     </div></fieldset>
-                    <div class="md:col-span-2"><button class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700">Submit Modifikasi</button></div>
+                    <div class="md:col-span-2"><button type="submit" class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700">Kirim Pengajuan</button></div>
                 </form>
             @endif
         </section>

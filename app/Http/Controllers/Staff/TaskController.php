@@ -3,13 +3,15 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Models\Holiday;
 use App\Models\Task;
 use App\Models\WorkLog;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class TaskController extends Controller
 {
@@ -29,6 +31,8 @@ class TaskController extends Controller
     {
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
         abort_unless($task->status === Task::STATUS_PENDING, 409, 'Tugas tidak lagi menunggu untuk dimulai.');
+        abort_if($task->start_date && $task->start_date->isFuture(), 409, 'Tugas belum mencapai tanggal mulai estimasi.');
+        abort_if(Task::query()->where('staff_id', $request->user()->id)->where('status', Task::STATUS_IN_PROGRESS)->exists(), 409, 'Selesaikan tugas yang sedang dikerjakan sebelum memulai antrean berikutnya.');
 
         $task->update(['status' => Task::STATUS_IN_PROGRESS]);
 
@@ -61,6 +65,11 @@ class TaskController extends Controller
                 throw ValidationException::withMessages([
                     'hours_spent' => 'Jam yang dicatat melebihi sisa jam tugas.',
                 ]);
+            }
+
+            $workDate = CarbonImmutable::parse($validated['work_date']);
+            if ($workDate->isWeekend() || Holiday::query()->whereDate('holiday_date', $validated['work_date'])->exists()) {
+                throw ValidationException::withMessages(['work_date' => 'Work log hanya dapat dicatat pada hari kerja.']);
             }
 
             $loggedToday = WorkLog::query()

@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('password');
             $table->enum('role', ['admin', 'staff', 'customer'])->default('customer');
             $table->decimal('daily_effective_hours', 5, 2)->default(8);
-            $table->foreignId('category_id')->nullable();
+            $table->foreignId('category_id')->nullable()->constrained('categories')->nullOnDelete();
             $table->rememberToken();
             $table->timestamps();
         });

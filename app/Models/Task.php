@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\WorkHourCalculator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -27,6 +28,53 @@ class Task extends Model
             'start_date' => 'date',
             'estimated_end_date' => 'date',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Task $task): void {
+            if (! $task->isDirty(['classification', 'staff_id']) || ! $task->classification) {
+                return;
+            }
+
+            $calculator = app(WorkHourCalculator::class);
+            $estimatedHours = $calculator->hoursForClassification($task->classification);
+            $classificationChanged = $task->isDirty('classification');
+            $hasWorkLogs = $task->exists && $task->workLogs()->exists();
+
+            if (! $task->exists || ! $hasWorkLogs) {
+                $task->remaining_hours = $estimatedHours;
+            } elseif ($classificationChanged) {
+                $previousEstimate = (float) ($task->getOriginal('estimated_hours') ?: 0);
+                $task->remaining_hours = max(
+                    0,
+                    (float) $task->remaining_hours + $estimatedHours - $previousEstimate,
+                );
+            }
+
+            $task->estimated_hours = $estimatedHours;
+
+            if (! $task->staff_id) {
+                $task->start_date = null;
+                $task->estimated_end_date = null;
+
+                return;
+            }
+
+            if ($task->status === self::STATUS_COMPLETED) {
+                return;
+            }
+
+            $staff = User::query()->where('role', 'staff')->findOrFail($task->staff_id);
+            $schedule = $calculator->calculateSchedule(
+                staff: $staff,
+                classification: $task->classification,
+                excludeTaskId: $task->exists ? $task->getKey() : null,
+            );
+
+            $task->start_date = $schedule['start_date']->toDateString();
+            $task->estimated_end_date = $schedule['estimated_end_date']->toDateString();
+        });
     }
 
     public function project(): BelongsTo
