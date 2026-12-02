@@ -1,0 +1,83 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+This repository is a Laravel 12 application. Put application code in `app/` (controllers, models, providers, and view components), HTTP routes in `routes/`, and Blade templates plus frontend source in `resources/`. Database migrations, factories, and seeders live in `database/`; automated tests are under `tests/Unit` and `tests/Feature`. Static public files belong in `public/`; Vite compiles CSS and JavaScript from `resources/` into the build output. Configuration is in `config/`, and Laravel bootstrap code is in `bootstrap/`.
+
+## Build, Test, and Development Commands
+
+- `composer install` installs PHP dependencies; `npm install` installs frontend dependencies.
+- `composer run setup` runs the project setup script, including environment/key setup, migrations, and frontend build.
+- `composer run dev` starts the Laravel server, queue listener, log viewer, and Vite development server together.
+- `npm run build` creates production frontend assets; `npm run dev` runs Vite in development mode.
+- `composer test` clears cached config and runs the Laravel/PHPUnit test suite. Use `php artisan test --filter=ProfileTest` to run a focused test.
+
+## Coding Style & Naming Conventions
+
+Follow `.editorconfig`: UTF-8, LF endings, final newline, and four-space indentation. Use Laravel conventions: PSR-4 `App\\` classes under `app/`, StudlyCase class names, camelCase methods and variables, and snake_case database columns. Name tests descriptively with a `Test` suffix. Format PHP with `vendor/bin/pint` before submitting changes.
+
+## Testing Guidelines
+
+Tests use PHPUnit through Laravel's test runner. Add unit tests for isolated behavior and feature tests for routes, authentication, and database-backed flows. Keep test files in the matching `tests/Unit` or `tests/Feature` directory and run `composer test` before opening a pull request.
+
+## Commit & Pull Request Guidelines
+
+Git history is not available in this workspace, so no existing commit convention could be verified. Use short imperative commit subjects (for example, `Add profile validation`). Pull requests should explain the user-visible change, note relevant setup or migration steps, link related issues, and include screenshots for UI changes. Mention the tests and build commands run.
+
+## Security & Configuration
+
+Keep secrets and machine-specific settings in `.env`; never commit credentials. Use `.env.example` to document new required environment variables. Review migrations for safe defaults and avoid committing generated caches or local logs.
+
+## Helpagen Product Requirements
+
+### Project Overview
+
+Helpagen is a work-hour estimation and task management system for web development, built with Laravel 12, Laravel Breeze (Blade, Tailwind CSS, and Alpine.js), and MySQL (`helpagen`). Use `Asia/Jakarta` as the application timezone. User-facing interface text and validation messages should be in Indonesian.
+
+### Effective Work Hours and Scheduling
+
+- The standard capacity is 8 effective hours per workday and 5 workdays per week (Monday through Friday), or 40 hours per week.
+- Saturdays, Sundays, and dates in the `holidays` table are non-working days and must be skipped when calculating task dates.
+- Classifications map to fixed estimates: `minor` = 80 hours (10 effective workdays / 2 weeks); `major` = 240 hours (30 effective workdays / 6 weeks).
+- Keep scheduling calculations in `app/Services/WorkHourCalculator.php`.
+- Staff scheduling is hour-based. When a staff member has active `pending` or `in_progress` tasks, a newly assigned task starts after the queued `remaining_hours`. Carry unused capacity forward within the final workday so the next task can use the remaining hours of that day.
+- Calculate `estimated_end_date` by advancing through working hours and skipping weekends and recorded holidays.
+- Staff may have a configurable `daily_effective_hours` value managed by an admin. Use that value for staff-specific scheduling capacity. The standard monthly capacity display is the actual count of working days in the current month multiplied by 8 hours, as required by the product rules.
+
+### Roles and Access
+
+Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware` and enforce role checks on server-side actions.
+
+- **Admin (`role = 'admin'`):** create and edit staff, configure `daily_effective_hours`, manage holidays manually or sync national holidays from `https://vercel.app`, review customer submissions, adjust classification, assign staff, see estimated start/end dates, and view each staff member's real working-hour capacity for the current month.
+- **Staff (`role = 'staff'`):** see their assigned task queue and deadlines, move tasks from `in_progress` to `completed`, and record daily `work_logs` that reduce task `remaining_hours`.
+- **Customer (`role = 'customer'`):** submit a `new_program` ticket to create a project and its initial task, or a `modification` ticket for an existing project they own. They can view submission status, assigned staff, and `estimated_end_date`.
+
+### Category-Based Requests and Staff Assignment
+
+- Categories represent service areas such as `WiFi`, `Web Development`, `Jaringan`, and `Database`. Each staff member may have one specialization through nullable `users.category_id`; customer projects and tasks must each reference their service category.
+- The customer submission page has two primary choices:
+  1. **Ajukan Proyek Baru:** collect category, project/task title, description, and `minor` or `major` classification. On submit, create a project and its initial task with `type = 'new_program'` and the same category.
+  2. **Modifikasi / Chain Proyek yang Sudah Ada:** let the customer choose only a project they own; take the category from that project, collect modification title, description, and classification, then create a task on the existing project with `type = 'modification'` and the inherited category.
+- Customer project selection must be restricted server-side to projects owned by the authenticated customer. Never trust a submitted category for a modification; derive it from the selected project.
+- The customer sees their submissions and a simple status label: `pending` maps to **Menunggu Admin**, `in_progress` maps to **Dikerjakan oleh [Nama Staff]**, and `completed` maps to **Selesai**, together with the estimated completion date.
+- When assigning a ticket, the admin staff selector should filter or visibly identify staff whose `category_id` matches the task/project category. Enforce category compatibility in server-side assignment validation as well as in the interface.
+
+### Data Model Requirements
+
+Use these fields and constraints when implementing or changing the corresponding schema; follow existing Laravel conventions and add foreign keys/indexes where appropriate.
+
+- `users`: `name`, `email`, `password`, `role` (`admin`, `staff`, `customer`), `daily_effective_hours` (default 8), and nullable `category_id` (FK to `categories`) for staff specialization.
+- `categories`: `id`, `name`, and `description`.
+- `holidays`: unique `holiday_date` and `description`.
+- `projects`: `customer_id` (FK to users), required `category_id` (FK to categories), `title`, `description`, and `status` (`active`, `completed`).
+- `tasks`: `project_id` (FK to projects), required `category_id` (FK to categories), nullable `staff_id` (FK to users), `type` (`new_program`, `modification`), `classification` (`minor`, `major`), `title`, `description`, `estimated_hours`, `remaining_hours`, nullable `start_date`, nullable `estimated_end_date`, and `status` (`pending`, `in_progress`, `completed`).
+- `work_logs`: `task_id`, `staff_id`, `work_date`, `hours_spent`, and `notes`.
+
+### Migration and Seed Data Rules
+
+- Do not delete Laravel's three default migrations for `users`, `cache`, and `jobs`. Keep `categories` available before adding category foreign keys; create migrations for the five Helpagen tables: `categories`, `holidays`, `projects`, `tasks`, and `work_logs`. Add the nullable staff category foreign key only after the `categories` table exists.
+- After adding or changing migrations and seeders, run `php artisan migrate:fresh --seed` when the local database is available, and report the result. This command drops and recreates local tables, so confirm the configured database is the intended development database before running it.
+
+### Evolving Project Instructions
+
+Helpagen requirements may be added or changed over time. Treat the latest explicit user direction as authoritative, update this file when the user asks to record a lasting project rule, and keep it consistent with the implemented schema and behavior. If new requirements conflict with existing rules, identify the conflict and follow the user's latest direction; update or remove obsolete guidance rather than letting this file become contradictory. Do not assume today's requirements are permanent when the user later changes them.

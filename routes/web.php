@@ -1,0 +1,71 @@
+<?php
+
+use App\Http\Controllers\Admin\CapacityController;
+use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\HolidayController;
+use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\TaskAssignmentController;
+use App\Http\Controllers\Customer\CustomerRequestController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Staff\TaskController as StaffTaskController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return view('welcome');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', function () {
+        return match (auth()->user()->role) {
+            'admin' => redirect()->route('admin.dashboard'),
+            'staff' => redirect()->route('staff.dashboard'),
+            'customer' => redirect()->route('customer.dashboard'),
+            default => abort(403),
+        };
+    })->name('dashboard');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
+    Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
+    Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+
+    Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+    Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+    Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update');
+    Route::delete('/staff/{staff}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
+    Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');
+    Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store');
+    Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])->name('holidays.update');
+    Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
+    Route::post('/holidays/sync', [HolidayController::class, 'sync'])->name('holidays.sync');
+
+    Route::get('/capacity', [CapacityController::class, 'index'])->name('capacity.index');
+    Route::get('/tasks', [TaskAssignmentController::class, 'index'])->name('tasks.index');
+    Route::get('/tasks/{task}/preview', [TaskAssignmentController::class, 'preview'])->name('tasks.preview');
+    Route::post('/tasks/{task}/assign', [TaskAssignmentController::class, 'assign'])->name('tasks.assign');
+});
+
+Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->group(function () {
+    Route::get('/dashboard', [StaffTaskController::class, 'index'])->name('dashboard');
+    Route::post('/tasks/{task}/start', [StaffTaskController::class, 'start'])->name('tasks.start');
+    Route::post('/tasks/{task}/work-logs', [StaffTaskController::class, 'storeWorkLog'])->name('tasks.work-logs.store');
+    Route::post('/tasks/{task}/complete', [StaffTaskController::class, 'complete'])->name('tasks.complete');
+});
+
+Route::prefix('customer')->name('customer.')->middleware(['auth', 'role:customer'])->group(function () {
+    Route::get('/dashboard', [CustomerRequestController::class, 'index'])->name('dashboard');
+    Route::post('/requests/new-program', [CustomerRequestController::class, 'storeNewProgram'])->name('requests.new-program');
+    Route::post('/requests/modification', [CustomerRequestController::class, 'storeModification'])->name('requests.modification');
+});
+
+require __DIR__.'/auth.php';

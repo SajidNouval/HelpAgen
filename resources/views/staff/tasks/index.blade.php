@@ -1,0 +1,27 @@
+<x-app-layout>
+    <x-slot name="header"><div><p class="text-sm font-medium text-indigo-600">Portal Staff</p><h1 class="mt-1 text-2xl font-bold text-gray-900">Antrean Tugas</h1><p class="mt-1 text-sm text-gray-500">Lihat tenggat, mulai pekerjaan, dan catat jam kerja harian.</p></div></x-slot>
+    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <x-flash-messages />
+        <div class="space-y-5">
+            @forelse ($tasks as $task)
+                <article class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div><div class="flex flex-wrap items-center gap-2"><h2 class="text-lg font-semibold text-gray-900">{{ $task->title }}</h2><span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{{ $task->category->name }}</span><span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $task->status === 'in_progress' ? 'bg-blue-50 text-blue-700' : ($task->status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800') }}">{{ $task->status === 'in_progress' ? 'Sedang dikerjakan' : ($task->status === 'completed' ? 'Selesai' : 'Menunggu dimulai') }}</span></div><p class="mt-1 text-sm text-gray-500">{{ $task->project->title }} · Customer {{ $task->project->customer->name }}</p></div>
+                        <div class="text-right text-sm"><p class="text-gray-500">Estimasi selesai</p><p class="font-semibold text-gray-900">{{ $task->estimated_end_date?->format('d/m/Y') ?? 'Belum ditentukan' }}</p></div>
+                    </div>
+                    @if ($task->description)<p class="mt-4 whitespace-pre-line text-sm text-gray-700">{{ $task->description }}</p>@endif
+                    <div class="mt-4 grid gap-3 sm:grid-cols-3"><div class="rounded-xl bg-gray-50 p-3"><p class="text-xs text-gray-500">Klasifikasi / Estimasi</p><p class="mt-1 font-semibold">{{ ucfirst($task->classification) }} · {{ number_format((float) $task->estimated_hours, 1) }} jam</p></div><div class="rounded-xl bg-gray-50 p-3"><p class="text-xs text-gray-500">Sisa jam</p><p class="mt-1 font-semibold">{{ number_format((float) $task->remaining_hours, 1) }} jam</p></div><div class="rounded-xl bg-gray-50 p-3"><p class="text-xs text-gray-500">Tanggal mulai</p><p class="mt-1 font-semibold">{{ $task->start_date?->format('d/m/Y') ?? 'Menunggu' }}</p></div></div>
+                    @if ($task->status === 'pending')
+                        <form method="POST" action="{{ route('staff.tasks.start', $task) }}" class="mt-4">@csrf<button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white">Mulai Tugas</button></form>
+                    @elseif ($task->status === 'in_progress')
+                        <div class="mt-5 grid gap-5 border-t pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.8fr)]">
+                            <form method="POST" action="{{ route('staff.tasks.work-logs.store', $task) }}" class="rounded-xl bg-slate-50 p-4">@csrf<h3 class="font-semibold">Catat work log harian</h3><div class="mt-3 grid gap-3 sm:grid-cols-2"><label class="text-xs font-medium text-gray-600">Tanggal<input name="work_date" type="date" max="{{ now(config('app.timezone'))->toDateString() }}" value="{{ now(config('app.timezone'))->toDateString() }}" required class="mt-1 w-full rounded-lg border-gray-300 text-sm"></label><label class="text-xs font-medium text-gray-600">Jam<input name="hours_spent" type="number" min="0.25" max="{{ $task->remaining_hours }}" step="0.25" required class="mt-1 w-full rounded-lg border-gray-300 text-sm"></label><label class="text-xs font-medium text-gray-600 sm:col-span-2">Catatan<textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border-gray-300 text-sm"></textarea></label><button class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white sm:col-span-2">Simpan Work Log</button></div></form>
+                            <div><h3 class="font-semibold">Aksi tugas</h3><p class="mt-1 text-sm text-gray-500">Setelah selesai, tugas akan ditutup dan sisa jamnya diarsipkan.</p><form method="POST" action="{{ route('staff.tasks.complete', $task) }}" class="mt-4" onsubmit="return confirm('Tandai tugas ini selesai?')">@csrf<button class="rounded-lg bg-emerald-600 px-5 py-2.5 font-semibold text-white">Selesaikan Tugas</button></form></div>
+                        </div>
+                    @endif
+                    @if ($task->workLogs->isNotEmpty())<details class="mt-4"><summary class="cursor-pointer text-sm font-medium text-gray-600">Work log terbaru</summary><ul class="mt-2 space-y-1 text-sm text-gray-500">@foreach ($task->workLogs as $log)<li>{{ $log->work_date->format('d/m/Y') }} · {{ number_format((float) $log->hours_spent, 2) }} jam · {{ $log->notes ?: 'Tanpa catatan' }}</li>@endforeach</ul></details>@endif
+                </article>
+            @empty <div class="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center"><h2 class="font-semibold">Belum ada tugas</h2><p class="mt-1 text-sm text-gray-500">Tugas yang ditugaskan admin akan muncul di halaman ini.</p></div> @endforelse
+        </div>
+    </div>
+</x-app-layout>
