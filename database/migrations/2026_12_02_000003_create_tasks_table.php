@@ -21,7 +21,7 @@ return new class extends Migration
             $table->decimal('remaining_hours', 8, 2);
             $table->date('start_date')->nullable();
             $table->date('estimated_end_date')->nullable();
-            $table->enum('status', ['pending', 'in_progress', 'completed'])->default('pending');
+            $table->enum('status', ['pending', 'in_progress', 'in_review', 'completed'])->default('pending');
             $table->timestamps();
         });
     }

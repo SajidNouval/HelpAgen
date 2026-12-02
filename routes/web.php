@@ -58,7 +58,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
 Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->group(function () {
     Route::get('/dashboard', [StaffTaskController::class, 'index'])->name('dashboard');
     Route::post('/tasks/{task}/start', [StaffTaskController::class, 'start'])->name('tasks.start');
-    Route::post('/tasks/{task}/work-logs', [StaffTaskController::class, 'storeWorkLog'])->name('tasks.work-logs.store');
+    Route::post('/tasks/{task}/accept', [StaffTaskController::class, 'accept'])->name('tasks.accept');
+    Route::post('/tasks/{task}/review', [StaffTaskController::class, 'submitForReview'])->name('tasks.review');
     Route::post('/tasks/{task}/complete', [StaffTaskController::class, 'complete'])->name('tasks.complete');
 });
 

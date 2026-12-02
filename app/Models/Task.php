@@ -13,6 +13,8 @@ class Task extends Model
 
     public const STATUS_IN_PROGRESS = 'in_progress';
 
+    public const STATUS_IN_REVIEW = 'in_review';
+
     public const STATUS_COMPLETED = 'completed';
 
     protected $fillable = [
@@ -33,6 +35,10 @@ class Task extends Model
     protected static function booted(): void
     {
         static::saving(function (Task $task): void {
+            if ($task->status === self::STATUS_IN_PROGRESS && $task->remaining_hours !== null && (float) $task->remaining_hours <= 0) {
+                $task->status = self::STATUS_IN_REVIEW;
+            }
+
             if (! $task->isDirty(['classification', 'staff_id']) || ! $task->classification) {
                 return;
             }

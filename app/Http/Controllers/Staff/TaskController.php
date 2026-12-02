@@ -3,28 +3,115 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
-use App\Models\Holiday;
 use App\Models\Task;
-use App\Models\WorkLog;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TaskController extends Controller
 {
     public function index(Request $request): View
     {
-        $tasks = Task::query()
-            ->where('staff_id', $request->user()->id)
-            ->with(['project.customer', 'category', 'workLogs' => fn ($query) => $query->latest()->limit(5)])
-            ->orderByRaw("CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END")
-            ->orderBy('start_date')
+        $categoryId = $request->user()->category_id;
+        $openTasks = Task::query()
+            ->where('category_id', $categoryId)
+            ->where('status', '!=', Task::STATUS_COMPLETED)
+            ->with(['project.customer', 'category', 'staff'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+        $completedTasks = Task::query()
+            ->where('category_id', $categoryId)
+            ->where('status', Task::STATUS_COMPLETED)
+            ->with(['project.customer', 'category', 'staff'])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->get();
 
-        return view('staff.tasks.index', compact('tasks'));
+        return view('staff.tasks.index', compact('openTasks', 'completedTasks'));
+    }
+
+    public function accept(Request $request, Task $task): RedirectResponse
+    {
+        $staff = $request->user();
+        abort_unless($staff->category_id !== null && (int) $staff->category_id === (int) $task->category_id, 403);
+        abort_unless($task->staff_id === null && $task->status === Task::STATUS_PENDING, 409, 'Tugas ini sudah diterima atau tidak lagi tersedia.');
+
+        DB::table('task_claims')->insertOrIgnore([
+            'task_id' => $task->id,
+            'staff_id' => $staff->id,
+            'requested_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'),
+        ]);
+
+        // Let near-simultaneous staff claims reach the database before arbitration.
+        usleep(250_000);
+
+        $winnerId = DB::transaction(function () use ($task): ?int {
+            $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
+
+            if ($lockedTask->staff_id !== null) {
+                DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
+
+                return (int) $lockedTask->staff_id;
+            }
+
+            if ($lockedTask->status !== Task::STATUS_PENDING) {
+                DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
+
+                return null;
+            }
+
+            $claims = DB::table('task_claims as claims')
+                ->join('users', 'users.id', '=', 'claims.staff_id')
+                ->where('claims.task_id', $lockedTask->id)
+                ->where('users.role', 'staff')
+                ->where('users.category_id', $lockedTask->category_id)
+                ->orderBy('claims.requested_at')
+                ->get(['claims.staff_id', 'claims.requested_at']);
+
+            if ($claims->isEmpty()) {
+                return null;
+            }
+
+            $firstMillisecond = CarbonImmutable::parse($claims->first()->requested_at, 'UTC')->format('Y-m-d H:i:s.v');
+            $contenders = $claims->filter(fn ($claim) => CarbonImmutable::parse($claim->requested_at, 'UTC')->format('Y-m-d H:i:s.v') === $firstMillisecond);
+            $contenderIds = $contenders->pluck('staff_id')->map(fn ($id) => (int) $id)->all();
+            $loads = Task::query()
+                ->whereIn('staff_id', $contenderIds)
+                ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS])
+                ->selectRaw('staff_id, SUM(remaining_hours) as active_hours')
+                ->groupBy('staff_id')
+                ->pluck('active_hours', 'staff_id');
+
+            $winner = $contenders->sort(function ($left, $right) use ($loads): int {
+                $loadComparison = (float) $loads->get($left->staff_id, 0) <=> (float) $loads->get($right->staff_id, 0);
+
+                return $loadComparison !== 0
+                    ? $loadComparison
+                    : ((int) $left->staff_id <=> (int) $right->staff_id);
+            })->first();
+
+            $lockedTask->staff_id = $winner->staff_id;
+            $lockedTask->save();
+            DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
+
+            return (int) $winner->staff_id;
+        });
+
+        if ($winnerId === (int) $staff->id) {
+            return back()->with('success', 'Tugas berhasil Anda terima dan masuk ke antrean kerja Anda.');
+        }
+
+        if ($winnerId !== null) {
+            $winner = User::query()->find($winnerId);
+
+            return back()->with('info', 'Tugas diterima oleh '.($winner?->name ?? 'staff lain').'.');
+        }
+
+        return back()->withErrors(['task' => 'Tugas ini sudah tidak tersedia untuk diterima.']);
     }
 
     public function start(Request $request, Task $task): RedirectResponse
@@ -32,81 +119,43 @@ class TaskController extends Controller
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
         abort_unless($task->status === Task::STATUS_PENDING, 409, 'Tugas tidak lagi menunggu untuk dimulai.');
         abort_if($task->start_date && $task->start_date->isFuture(), 409, 'Tugas belum mencapai tanggal mulai estimasi.');
-        abort_if(Task::query()->where('staff_id', $request->user()->id)->where('status', Task::STATUS_IN_PROGRESS)->exists(), 409, 'Selesaikan tugas yang sedang dikerjakan sebelum memulai antrean berikutnya.');
+        abort_if(Task::query()->where('staff_id', $request->user()->id)->where('status', Task::STATUS_IN_PROGRESS)->exists(), 409, 'Ajukan peninjauan tugas yang sedang dikerjakan sebelum memulai antrean berikutnya.');
 
         $task->update(['status' => Task::STATUS_IN_PROGRESS]);
 
         return back()->with('success', 'Tugas berhasil dimulai.');
     }
 
-    public function storeWorkLog(Request $request, Task $task): RedirectResponse
+    public function submitForReview(Request $request, Task $task): RedirectResponse
     {
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
-        abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Work log hanya dapat dicatat untuk tugas yang sedang dikerjakan.');
+        abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Hanya tugas yang sedang dikerjakan yang dapat diajukan untuk peninjauan.');
 
-        $validated = $request->validate([
-            'work_date' => ['required', 'date', 'before_or_equal:today'],
-            'hours_spent' => ['required', 'numeric', 'gt:0', 'lte:24'],
-            'notes' => ['nullable', 'string', 'max:5000'],
-        ], [
-            'work_date.required' => 'Tanggal kerja wajib diisi.',
-            'work_date.before_or_equal' => 'Tanggal kerja tidak boleh melewati hari ini.',
-            'hours_spent.required' => 'Jumlah jam kerja wajib diisi.',
-            'hours_spent.gt' => 'Jumlah jam harus lebih dari 0.',
-            'hours_spent.lte' => 'Jumlah jam maksimal 24 jam.',
-        ]);
-
-        DB::transaction(function () use ($request, $task, $validated): void {
+        DB::transaction(function () use ($request, $task): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_unless((int) $lockedTask->staff_id === (int) $request->user()->id, 403);
             abort_unless($lockedTask->status === Task::STATUS_IN_PROGRESS, 409);
-
-            if ((float) $validated['hours_spent'] > (float) $lockedTask->remaining_hours) {
-                throw ValidationException::withMessages([
-                    'hours_spent' => 'Jam yang dicatat melebihi sisa jam tugas.',
-                ]);
-            }
-
-            $workDate = CarbonImmutable::parse($validated['work_date']);
-            if ($workDate->isWeekend() || Holiday::query()->whereDate('holiday_date', $validated['work_date'])->exists()) {
-                throw ValidationException::withMessages(['work_date' => 'Work log hanya dapat dicatat pada hari kerja.']);
-            }
-
-            $loggedToday = WorkLog::query()
-                ->where('staff_id', $request->user()->id)
-                ->whereDate('work_date', $validated['work_date'])
-                ->sum('hours_spent');
-            $dailyLimit = (float) $request->user()->daily_effective_hours;
-
-            if ((float) $loggedToday + (float) $validated['hours_spent'] > $dailyLimit) {
-                throw ValidationException::withMessages([
-                    'hours_spent' => "Total work log hari tersebut tidak boleh melebihi {$dailyLimit} jam efektif.",
-                ]);
-            }
-
-            WorkLog::create([
-                'task_id' => $lockedTask->id,
-                'staff_id' => $request->user()->id,
-                ...$validated,
+            $lockedTask->update([
+                'remaining_hours' => 0,
+                'status' => Task::STATUS_IN_REVIEW,
             ]);
-            $lockedTask->remaining_hours = max(0, (float) $lockedTask->remaining_hours - (float) $validated['hours_spent']);
-            $lockedTask->save();
         });
 
-        return back()->with('success', 'Work log berhasil disimpan dan sisa jam tugas diperbarui.');
+        return back()->with('success', 'Tugas berhasil diajukan untuk peninjauan akhir.');
     }
 
     public function complete(Request $request, Task $task): RedirectResponse
     {
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
-        abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Mulai tugas sebelum menyelesaikannya.');
+        abort_unless($task->status === Task::STATUS_IN_REVIEW, 409, 'Tugas harus diajukan untuk peninjauan sebelum diselesaikan.');
 
         DB::transaction(function () use ($task): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
-            abort_unless($lockedTask->status === Task::STATUS_IN_PROGRESS, 409);
+            abort_unless((int) $lockedTask->staff_id === (int) auth()->id(), 403);
+            abort_unless($lockedTask->status === Task::STATUS_IN_REVIEW, 409);
             $lockedTask->update([
-                'status' => Task::STATUS_COMPLETED,
                 'remaining_hours' => 0,
+                'status' => Task::STATUS_COMPLETED,
             ]);
 
             $project = $lockedTask->project;
@@ -115,6 +164,6 @@ class TaskController extends Controller
             }
         });
 
-        return back()->with('success', 'Tugas berhasil diselesaikan.');
+        return back()->with('success', 'Peninjauan selesai dan tugas ditandai selesai.');
     }
 }

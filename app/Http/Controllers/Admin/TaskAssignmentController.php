@@ -18,11 +18,17 @@ class TaskAssignmentController extends Controller
     public function index(): View
     {
         return view('admin.tasks.index', [
-            'tasks' => Task::query()
-                ->whereNull('staff_id')
-                ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS])
-                ->with(['project.customer', 'category'])
-                ->orderBy('created_at')
+            'openTasks' => Task::query()
+                ->where('status', '!=', Task::STATUS_COMPLETED)
+                ->with(['project.customer', 'category', 'staff'])
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get(),
+            'completedTasks' => Task::query()
+                ->where('status', Task::STATUS_COMPLETED)
+                ->with(['project.customer', 'category', 'staff'])
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
                 ->get(),
             'staffByCategory' => User::query()
                 ->where('role', 'staff')
@@ -69,7 +75,7 @@ class TaskAssignmentController extends Controller
 
         DB::transaction(function () use ($task, $validated): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
-            abort_if($lockedTask->staff_id !== null || $lockedTask->status === Task::STATUS_COMPLETED, 409, 'Tugas ini sudah ditangani.');
+            abort_if($lockedTask->staff_id !== null || $lockedTask->status !== Task::STATUS_PENDING, 409, 'Tugas ini sudah ditangani.');
 
             $staff = User::query()->where('role', 'staff')->findOrFail($validated['staff_id']);
             abort_unless((int) $staff->category_id === (int) $lockedTask->category_id, 422, 'Kategori spesialisasi staff tidak sesuai.');
@@ -77,6 +83,7 @@ class TaskAssignmentController extends Controller
             $lockedTask->classification = $validated['classification'];
             $lockedTask->staff_id = $staff->id;
             $lockedTask->save();
+            DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
         });
 
         return back()->with('success', 'Tugas berhasil diberikan kepada staff dengan estimasi tanggal selesai.');

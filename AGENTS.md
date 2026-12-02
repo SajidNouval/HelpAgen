@@ -36,11 +36,13 @@ Helpagen is a work-hour estimation and task management system for web developmen
 
 ### Effective Work Hours and Scheduling
 
-- The standard capacity is 8 effective hours per workday and 5 workdays per week (Monday through Friday), or 40 hours per week.
+- The standard capacity is 8 effective hours per workday and 5 workdays per week (Monday through Friday), or 40 hours per week. Standard work hours are 08:00–16:00 Asia/Jakarta; schedule `tasks:auto-deduct` daily at 16:00 Asia/Jakarta.
 - Saturdays, Sundays, and dates in the `holidays` table are non-working days and must be skipped when calculating task dates.
 - Classifications map to fixed estimates: `minor` = 80 hours (10 effective workdays / 2 weeks); `major` = 240 hours (30 effective workdays / 6 weeks).
 - Keep scheduling calculations in `app/Services/WorkHourCalculator.php`.
-- Staff scheduling is hour-based. When a staff member has active `pending` or `in_progress` tasks, a newly assigned task starts after the queued `remaining_hours`. Carry unused capacity forward within the final workday so the next task can use the remaining hours of that day.
+- Staff scheduling is hour-based. When a staff member has active `pending` or `in_progress` tasks, a newly assigned task starts after the queued `remaining_hours`. `in_review` and `completed` tasks do not consume active queue capacity. Carry unused capacity forward within the final workday so the next task can use the remaining hours of that day.
+- At 16:00 on an effective workday, `tasks:auto-deduct` consumes each staff member's daily capacity from eligible `in_progress` tasks in queue order and writes automatic work logs. When a task's `remaining_hours` reaches zero, set its status to `in_review`; do not mark it completed automatically.
+- The task status lifecycle is `pending` → `in_progress` → `in_review` → `completed`. Staff can submit an in-progress task for review early, which sets its remaining hours to zero and status to `in_review`. Only the assigned staff member can change `in_review` to `completed`.
 - Calculate `estimated_end_date` by advancing through working hours and skipping weekends and recorded holidays.
 - Staff may have a configurable `daily_effective_hours` value managed by an admin. Use that value for staff-specific scheduling capacity. The standard monthly capacity display is the actual count of working days in the current month multiplied by 8 hours, as required by the product rules.
 
@@ -49,7 +51,7 @@ Helpagen is a work-hour estimation and task management system for web developmen
 Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware` and enforce role checks on server-side actions.
 
 - **Admin (`role = 'admin'`):** create and edit staff, configure `daily_effective_hours`, manage holidays manually or sync national holidays from `https://api-harilibur.pages.dev/api?year={year}` with the GitHub calendar fallback documented below, review customer submissions, adjust classification, assign staff, see estimated start/end dates, and view each staff member's real working-hour capacity for the current month.
-- **Staff (`role = 'staff'`):** see their assigned task queue and deadlines, move tasks from `in_progress` to `completed`, and record daily `work_logs` that reduce task `remaining_hours`.
+- **Staff (`role = 'staff'`):** see task boards for their own service category, accept unassigned matching tasks, move assigned tasks from `pending` to `in_progress`, submit finished tasks for review, and complete their own tasks after review.
 - **Customer (`role = 'customer'`):** submit a `new_program` ticket to create a project and its initial task, or a `modification` ticket for an existing project they own. They can view submission status, assigned staff, and `estimated_end_date`.
 
 
@@ -64,8 +66,10 @@ Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware`
   1. **Ajukan Proyek Baru:** collect category, project/task title, description, and `minor` or `major` classification. On submit, create a project and its initial task with `type = 'new_program'` and the same category.
   2. **Modifikasi / Chain Proyek yang Sudah Ada:** let the customer choose only a project they own; take the category from that project, collect modification title, description, and classification, then create a task on the existing project with `type = 'modification'` and the inherited category.
 - Customer project selection must be restricted server-side to projects owned by the authenticated customer. Never trust a submitted category for a modification; derive it from the selected project.
-- The customer sees their submissions and a simple status label: `pending` maps to **Menunggu Admin**, `in_progress` maps to **Dikerjakan oleh [Nama Staff]**, and `completed` maps to **Selesai**, together with the estimated completion date.
+- The customer sees their submissions and a simple status label: unassigned `pending` maps to **Menunggu Admin**, `pending` assigned to a Staff member or `in_progress` maps to **Dikerjakan oleh [Nama Staff]**, `in_review` maps to **Sedang Diperiksa**, and `completed` maps to **Selesai**, together with the estimated completion date. Admin and Customer only see review status; only the assigned Staff sees the final completion action.
 - When assigning a ticket, the admin staff selector should filter or visibly identify staff whose `category_id` matches the task/project category. Enforce category compatibility in server-side assignment validation as well as in the interface.
+- Admin and Staff task boards each have two lists: all non-completed tasks and completed tasks. Sort both newest to oldest. Admin sees every category and may assign unassigned pending tasks; Staff sees only tasks matching their own category and may accept only unassigned pending tasks in that category.
+- Staff acceptance must be atomic so a task can be claimed only once. Gather near-simultaneous claims in a short 250 ms arbitration window: the earliest claim wins; claims in the same millisecond go to the claimant with the lowest total active `remaining_hours` (`pending` plus `in_progress`), breaking equal loads by the lowest user ID. Store transient claims in `task_claims` and clear them after assignment.
 
 ### Data Model Requirements
 
@@ -75,12 +79,13 @@ Use these fields and constraints when implementing or changing the corresponding
 - `categories`: `id`, `name`, and `description`.
 - `holidays`: unique `holiday_date` and `description`.
 - `projects`: `customer_id` (FK to users), required `category_id` (FK to categories), `title`, `description`, and `status` (`active`, `completed`).
-- `tasks`: `project_id` (FK to projects), required `category_id` (FK to categories), nullable `staff_id` (FK to users), `type` (`new_program`, `modification`), `classification` (`minor`, `major`), `title`, `description`, `estimated_hours`, `remaining_hours`, nullable `start_date`, nullable `estimated_end_date`, and `status` (`pending`, `in_progress`, `completed`).
+- `tasks`: `project_id` (FK to projects), required `category_id` (FK to categories), nullable `staff_id` (FK to users), `type` (`new_program`, `modification`), `classification` (`minor`, `major`), `title`, `description`, `estimated_hours`, `remaining_hours`, nullable `start_date`, nullable `estimated_end_date`, and `status` (`pending`, `in_progress`, `in_review`, `completed`).
 - `work_logs`: `task_id`, `staff_id`, `work_date`, `hours_spent`, and `notes`.
+- `task_claims`: temporary staff claim attempts with `task_id`, `staff_id`, and microsecond `requested_at`; enforce uniqueness for each task/staff pair and delete claims once a task is assigned.
 
 ### Migration and Seed Data Rules
 
-- Do not delete Laravel's three default migrations for `users`, `cache`, and `jobs`. Keep `categories` available before adding category foreign keys; create migrations for the five Helpagen tables: `categories`, `holidays`, `projects`, `tasks`, and `work_logs`. Add the nullable staff category foreign key only after the `categories` table exists.
+- Do not delete Laravel's three default migrations for `users`, `cache`, and `jobs`. Keep `categories` available before adding category foreign keys; create migrations for Helpagen tables: `categories`, `holidays`, `projects`, `tasks`, `work_logs`, and `task_claims`. Add the nullable staff category foreign key only after the `categories` table exists.
 - After adding or changing migrations and seeders, run `php artisan migrate:fresh --seed` when the local database is available, and report the result. This command drops and recreates local tables, so confirm the configured database is the intended development database before running it.
 
 

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\WorkHourCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ServicePortalsTest extends TestCase
@@ -106,7 +107,165 @@ class ServicePortalsTest extends TestCase
         $this->assertNotNull($task->estimated_end_date);
     }
 
-    public function test_staff_work_log_reduces_remaining_task_hours(): void
+    public function test_staff_can_claim_a_matching_unassigned_task_only_once(): void
+    {
+        $category = Category::create(['name' => 'WiFi']);
+        $staffA = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $staffB = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $project = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $category->id,
+            'title' => 'WiFi kantor',
+            'description' => null,
+            'status' => 'active',
+        ]);
+        $task = Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'type' => 'new_program',
+            'classification' => 'minor',
+            'title' => 'Pasang access point',
+            'description' => null,
+            'estimated_hours' => 80,
+            'remaining_hours' => 80,
+            'status' => Task::STATUS_PENDING,
+        ]);
+
+        $this->actingAs($staffA)
+            ->post(route('staff.tasks.accept', $task))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($staffA->id, $task->fresh()->staff_id);
+        $this->assertSame(Task::STATUS_PENDING, $task->fresh()->status);
+        $this->assertDatabaseMissing('task_claims', ['task_id' => $task->id]);
+        $this->assertSame(80.0, app(WorkHourCalculator::class)->calculateSchedule($staffA, 'minor')['queued_hours']);
+
+        $this->actingAs($staffB)
+            ->post(route('staff.tasks.accept', $task))
+            ->assertStatus(409);
+
+        $this->assertSame($staffA->id, $task->fresh()->staff_id);
+
+        $otherCategory = Category::create(['name' => 'Database']);
+        $wrongCategoryStaff = User::factory()->create(['role' => 'staff', 'category_id' => $otherCategory->id]);
+        $this->actingAs($wrongCategoryStaff)
+            ->post(route('staff.tasks.accept', $task))
+            ->assertForbidden();
+    }
+
+    public function test_simultaneous_staff_claims_are_awarded_to_the_lightest_active_queue(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-01-06 10:30:00.123000', 'UTC'));
+        $category = Category::create(['name' => 'WiFi']);
+        $staffA = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $staffB = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $project = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $category->id,
+            'title' => 'WiFi kantor',
+            'description' => null,
+            'status' => 'active',
+        ]);
+        Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'staff_id' => $staffA->id,
+            'type' => 'new_program',
+            'classification' => 'minor',
+            'title' => 'Antrean Staff A',
+            'description' => null,
+            'estimated_hours' => 80,
+            'remaining_hours' => 80,
+            'status' => Task::STATUS_PENDING,
+        ]);
+        $task = Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'type' => 'new_program',
+            'classification' => 'minor',
+            'title' => 'Tugas yang diklaim',
+            'description' => null,
+            'estimated_hours' => 80,
+            'remaining_hours' => 80,
+            'status' => Task::STATUS_PENDING,
+        ]);
+        DB::table('task_claims')->insert([
+            'task_id' => $task->id,
+            'staff_id' => $staffB->id,
+            'requested_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'),
+        ]);
+
+        $this->actingAs($staffA)
+            ->post(route('staff.tasks.accept', $task))
+            ->assertRedirect();
+
+        $this->assertSame($staffB->id, $task->fresh()->staff_id);
+    }
+
+    public function test_staff_sees_only_their_category_in_both_task_lists_while_admin_sees_all_categories(): void
+    {
+        $wifi = Category::create(['name' => 'WiFi']);
+        $web = Category::create(['name' => 'Web Development']);
+        $staff = User::factory()->create(['role' => 'staff', 'category_id' => $wifi->id]);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $wifiProject = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $wifi->id,
+            'title' => 'Proyek WiFi',
+            'description' => null,
+            'status' => 'active',
+        ]);
+        $webProject = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $web->id,
+            'title' => 'Proyek Web',
+            'description' => null,
+            'status' => 'active',
+        ]);
+
+        $insertTask = function (Project $project, Category $category, string $title, string $status, string $date, ?int $staffId = null): void {
+            DB::table('tasks')->insert([
+                'project_id' => $project->id,
+                'category_id' => $category->id,
+                'staff_id' => $staffId,
+                'type' => 'new_program',
+                'classification' => 'minor',
+                'title' => $title,
+                'description' => null,
+                'estimated_hours' => 80,
+                'remaining_hours' => $status === Task::STATUS_COMPLETED ? 0 : 80,
+                'start_date' => $date,
+                'estimated_end_date' => $date,
+                'status' => $status,
+                'created_at' => $date.' 10:00:00',
+                'updated_at' => $date.' 10:00:00',
+            ]);
+        };
+
+        $insertTask($wifiProject, $wifi, 'WiFi sedang berjalan', Task::STATUS_PENDING, '2026-01-05', $staff->id);
+        $insertTask($wifiProject, $wifi, 'WiFi paling baru', Task::STATUS_PENDING, '2026-01-06');
+        $insertTask($wifiProject, $wifi, 'WiFi selesai', Task::STATUS_COMPLETED, '2026-01-04', $staff->id);
+        $insertTask($webProject, $web, 'Website rahasia', Task::STATUS_PENDING, '2026-01-06');
+
+        $this->actingAs($staff)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertSeeInOrder(['WiFi paling baru', 'WiFi sedang berjalan', 'WiFi selesai'])
+            ->assertDontSee('Website rahasia');
+
+        $this->actingAs($admin)
+            ->get(route('admin.tasks.index'))
+            ->assertOk()
+            ->assertSee('WiFi paling baru')
+            ->assertSee('Website rahasia')
+            ->assertSee('WiFi selesai');
+    }
+
+    public function test_staff_can_submit_early_finished_task_for_review_then_complete_it(): void
     {
         $category = Category::create(['name' => 'Jaringan']);
         $staff = User::factory()->create(['role' => 'staff', 'category_id' => $category->id, 'daily_effective_hours' => 8]);
@@ -131,15 +290,44 @@ class ServicePortalsTest extends TestCase
             'status' => 'in_progress',
         ]);
 
-        $response = $this->actingAs($staff)->post(route('staff.tasks.work-logs.store', $task), [
-            'work_date' => now()->subWeek()->startOfWeek()->addDay()->toDateString(),
-            'hours_spent' => 3,
-            'notes' => 'Konfigurasi perangkat.',
-        ]);
-        $response->assertRedirect()->assertSessionHasNoErrors();
+        $task->updateQuietly(['remaining_hours' => 24]);
 
-        $this->assertSame('77.00', $task->fresh()->remaining_hours);
-        $this->assertDatabaseHas('work_logs', ['task_id' => $task->id, 'staff_id' => $staff->id, 'hours_spent' => '3.00']);
+        $this->actingAs($staff)
+            ->post(route('staff.tasks.review', $task))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(Task::STATUS_IN_REVIEW, $task->fresh()->status);
+        $this->assertSame('0.00', $task->fresh()->remaining_hours);
+        $this->assertSame('active', $project->fresh()->status);
+
+        $this->actingAs($customer)
+            ->get(route('customer.dashboard'))
+            ->assertOk()
+            ->assertSee('Sedang Diperiksa')
+            ->assertDontSee('Selesaikan');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Sedang Diperiksa')
+            ->assertDontSee('Selesaikan');
+
+        $anotherStaff = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $this->actingAs($anotherStaff)
+            ->post(route('staff.tasks.complete', $task))
+            ->assertForbidden();
+        $this->assertSame(Task::STATUS_IN_REVIEW, $task->fresh()->status);
+
+        $this->actingAs($staff)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertSee('Selesaikan');
+
+        $this->post(route('staff.tasks.complete', $task))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(Task::STATUS_COMPLETED, $task->fresh()->status);
+        $this->assertSame('completed', $project->fresh()->status);
     }
 
     public function test_each_role_portal_and_admin_management_pages_render(): void
@@ -210,6 +398,71 @@ class ServicePortalsTest extends TestCase
         $this->assertSame('2026-02-16', $nextTask->estimated_end_date->toDateString());
         $this->assertSame(80.0, app(WorkHourCalculator::class)->hoursForClassification('minor'));
         $this->assertSame(240.0, app(WorkHourCalculator::class)->hoursForClassification('major'));
+    }
+
+    public function test_tasks_in_review_do_not_consume_staff_queue_hours(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-01-06 09:00:00', 'Asia/Jakarta'));
+        $category = Category::create(['name' => 'WiFi']);
+        $staff = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $project = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $category->id,
+            'title' => 'WiFi office',
+            'description' => null,
+            'status' => 'active',
+        ]);
+
+        $reviewTask = Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'staff_id' => $staff->id,
+            'type' => 'new_program',
+            'classification' => 'minor',
+            'title' => 'Dalam peninjauan',
+            'description' => null,
+            'estimated_hours' => 80,
+            'remaining_hours' => 80,
+            'status' => Task::STATUS_IN_REVIEW,
+        ]);
+        $reviewTask->updateQuietly(['remaining_hours' => 24]);
+
+        $schedule = app(WorkHourCalculator::class)->calculateSchedule($staff, 'minor');
+
+        $this->assertSame(0.0, $schedule['queued_hours']);
+        $this->assertSame('2026-01-06', $schedule['start_date']->toDateString());
+    }
+
+    public function test_task_saving_moves_an_in_progress_task_to_review_when_remaining_hours_reach_zero(): void
+    {
+        $category = Category::create(['name' => 'WiFi']);
+        $staff = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $project = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $category->id,
+            'title' => 'WiFi office',
+            'description' => null,
+            'status' => 'active',
+        ]);
+        $task = Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'staff_id' => $staff->id,
+            'type' => 'new_program',
+            'classification' => 'minor',
+            'title' => 'Pemasangan WiFi',
+            'description' => null,
+            'estimated_hours' => 80,
+            'remaining_hours' => 80,
+            'status' => Task::STATUS_IN_PROGRESS,
+        ]);
+
+        $task->remaining_hours = 0;
+        $task->save();
+
+        $this->assertSame(Task::STATUS_IN_REVIEW, $task->fresh()->status);
     }
 
     public function test_monthly_effective_hours_excludes_weekends_and_recorded_holidays(): void

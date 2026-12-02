@@ -20,7 +20,10 @@ class CustomerRequestController extends Controller
 
         return view('customer.requests', [
             'categories' => Category::query()->orderBy('name')->get(),
-            'projects' => $customer->customerProjects()->orderBy('title')->get(),
+            'projects' => $customer->customerProjects()
+                ->where('status', 'completed')
+                ->orderBy('title')
+                ->get(),
             'tasks' => Task::query()
                 ->whereHas('project', fn ($query) => $query->where('customer_id', $customer->id))
                 ->with(['project', 'category', 'staff'])
@@ -74,13 +77,18 @@ class CustomerRequestController extends Controller
     {
         $customerId = $request->user()->id;
         $validated = $request->validate([
-            'project_id' => ['required', Rule::exists('projects', 'id')->where('customer_id', $customerId)],
+            'project_id' => [
+                'required',
+                Rule::exists('projects', 'id')
+                    ->where('customer_id', $customerId)
+                    ->where('status', 'completed'),
+            ],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:10000'],
             'classification' => ['required', Rule::in(['minor', 'major'])],
         ], [
             'project_id.required' => 'Silakan pilih proyek yang akan dimodifikasi.',
-            'project_id.exists' => 'Proyek tidak ditemukan atau bukan milik Anda.',
+            'project_id.exists' => 'Pilih proyek milik Anda yang sudah benar-benar selesai.',
             'title.required' => 'Judul modifikasi wajib diisi.',
             'description.required' => 'Deskripsi wajib diisi.',
             'classification.required' => 'Silakan pilih klasifikasi tugas.',
@@ -90,6 +98,7 @@ class CustomerRequestController extends Controller
         DB::transaction(function () use ($validated, $customerId): void {
             $project = Project::query()
                 ->where('customer_id', $customerId)
+                ->where('status', 'completed')
                 ->lockForUpdate()
                 ->findOrFail($validated['project_id']);
             $hours = $validated['classification'] === 'minor' ? 80 : 240;

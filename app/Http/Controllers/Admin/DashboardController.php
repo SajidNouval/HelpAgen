@@ -17,6 +17,13 @@ class DashboardController extends Controller
         return view('admin.dashboard', [
             'pendingTasks' => Task::query()->whereNull('staff_id')->where('status', Task::STATUS_PENDING)->count(),
             'activeTasks' => Task::query()->where('status', Task::STATUS_IN_PROGRESS)->count(),
+            'reviewTasks' => Task::query()->where('status', Task::STATUS_IN_REVIEW)->count(),
+            'reviewTasksList' => Task::query()
+                ->where('status', Task::STATUS_IN_REVIEW)
+                ->with(['project.customer', 'staff'])
+                ->latest()
+                ->limit(5)
+                ->get(),
             'staffCount' => User::query()->where('role', 'staff')->count(),
             'customerCount' => User::query()->where('role', 'customer')->count(),
             'projectCount' => Project::query()->count(),
