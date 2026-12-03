@@ -42,10 +42,19 @@
                     </div>
                 </section>
         <section class="min-w-0">
-            <div class="mb-4 flex items-end justify-between"><div><p class="text-sm font-medium text-sky-600">Pemantauan</p><h2 class="text-xl font-bold text-slate-900">Riwayat pengajuan</h2></div><span class="rounded-full bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">{{ $tasks->count() }} tugas</span></div>
+            <div class="mb-4 flex items-end justify-between"><div><p class="text-sm font-medium text-sky-600">Pemantauan</p><h2 class="text-xl font-bold text-slate-900">Riwayat pengajuan</h2></div><span class="rounded-full bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">{{ $tasks->total() }} tugas</span></div>
+            <form method="GET" action="{{ route('customer.dashboard') }}" class="mb-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_180px_180px_auto_auto] xl:items-end">
+                    <label class="text-xs font-semibold text-slate-600">Cari pengajuan<input type="search" name="q" value="{{ $filters['search'] }}" placeholder="Judul, deskripsi, kategori..." class="mt-1 w-full rounded-xl border-sky-200 text-sm focus:border-sky-500 focus:ring-sky-500"></label>
+                    <label class="text-xs font-semibold text-slate-600">Status<select name="status" class="mt-1 w-full rounded-xl border-sky-200 text-sm focus:border-sky-500 focus:ring-sky-500"><option value="">Semua status</option><option value="pending" @selected($filters['status'] === 'pending')>Menunggu / Pending</option><option value="in_progress" @selected($filters['status'] === 'in_progress')>Sedang dikerjakan</option><option value="in_review" @selected($filters['status'] === 'in_review')>Sedang diperiksa</option><option value="completed" @selected($filters['status'] === 'completed')>Selesai</option></select></label>
+                    <label class="text-xs font-semibold text-slate-600">Urutan<select name="sort" class="mt-1 w-full rounded-xl border-sky-200 text-sm focus:border-sky-500 focus:ring-sky-500"><option value="newest" @selected($filters['sort'] === 'newest')>Terbaru ke lama</option><option value="oldest" @selected($filters['sort'] === 'oldest')>Terlama ke terbaru</option></select></label>
+                    <button type="submit" class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">Terapkan</button>
+                    <a href="{{ route('customer.dashboard') }}" class="rounded-xl border border-sky-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-600 hover:bg-sky-50">Reset</a>
+                </div>
+            </form>
             <div class="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
                 <div class="overflow-x-auto"><table class="w-full min-w-[900px] table-fixed divide-y divide-sky-100 text-left text-sm">
-                    <thead class="bg-sky-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="w-[300px] px-4 py-3">Pengajuan</th><th class="w-48 px-4 py-3">Status</th><th class="w-52 px-4 py-3">Estimasi selesai</th><th class="w-24 px-3 py-3 text-center">Detail</th><th class="w-24 px-3 py-3 text-center">Tracking</th></tr></thead>
+                    <thead class="bg-sky-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="w-[300px] px-4 py-3">Pengajuan</th><th class="w-40 px-4 py-3">Status</th><th class="w-52 px-4 py-3">Estimasi selesai</th><th class="w-24 px-3 py-3 text-center">Detail</th><th class="w-24 px-3 py-3 text-center">Tracking</th></tr></thead>
                     <tbody class="divide-y divide-sky-50">
                         @forelse ($tasks as $task)
                             <tr x-data="{ detailOpen: false, trackingOpen: false }" x-on:keydown.escape.window="detailOpen = false; trackingOpen = false" class="transition hover:bg-sky-50/60"><td class="px-4 py-4"><p title="{{ $task->title }}" class="max-w-full truncate font-semibold text-slate-900">{{ $task->title }}</p><p title="{{ $task->project->title }}" class="mt-0.5 max-w-full truncate text-xs text-slate-500">{{ $task->type === 'new_program' ? 'Proyek baru' : 'Modifikasi' }} · {{ $task->project->title }}</p></td>
@@ -103,6 +112,7 @@
                         @empty <tr><td colspan="5" class="px-5 py-12 text-center text-gray-500">Belum ada pengajuan. Gunakan salah satu formulir di atas untuk memulai.</td></tr> @endforelse
                     </tbody>
                 </table></div>
+                <div class="flex flex-col gap-3 border-t border-sky-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $tasks->firstItem() ?? 0 }}–{{ $tasks->lastItem() ?? 0 }} dari {{ $tasks->total() }} pengajuan</p>{{ $tasks->links() }}</div>
             </div>
         </section>
             </div>

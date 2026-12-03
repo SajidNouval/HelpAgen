@@ -12,9 +12,9 @@
                         <a href="{{ route('admin.holidays.index') }}">Holidays</a>
                         <a href="{{ route('admin.capacity.index') }}">Kapasitas</a>
                     @elseif (Auth::user()->role === 'staff')
-                        <a href="{{ route('staff.dashboard') }}">Antrean Tugas</a>
+                        <a href="{{ route('staff.dashboard') }}" class="hidden">Antrean Tugas</a>
                     @else
-                        <a href="{{ route('customer.dashboard') }}">Pengajuan Saya</a>
+                        <a href="{{ route('customer.dashboard') }}" class="hidden">Pengajuan Saya</a>
                     @endif
                 </div>
             </div>

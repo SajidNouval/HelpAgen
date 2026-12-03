@@ -19,11 +19,26 @@ class CustomerRequestController extends Controller
     public function index(Request $request, WorkHourCalculator $calculator): View
     {
         $customer = $request->user();
+        $status = $request->query('status');
+        $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
+        $search = trim((string) $request->query('q', ''));
+
         $tasks = Task::query()
             ->whereHas('project', fn ($query) => $query->where('customer_id', $customer->id))
             ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
-            ->latest()
-            ->get();
+            ->when(in_array($status, [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED], true), fn ($query) => $query->where('status', $status))
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('tasks.title', 'like', '%'.$search.'%')
+                        ->orWhere('tasks.description', 'like', '%'.$search.'%')
+                        ->orWhereHas('project', fn ($project) => $project->where('title', 'like', '%'.$search.'%'))
+                        ->orWhereHas('category', fn ($category) => $category->where('name', 'like', '%'.$search.'%'))
+                        ->orWhereHas('staff', fn ($staff) => $staff->where('name', 'like', '%'.$search.'%'));
+                });
+            })
+            ->when($sort === 'oldest', fn ($query) => $query->orderBy('created_at')->orderBy('id'), fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'))
+            ->paginate(15)
+            ->withQueryString();
         $categories = Category::query()->orderBy('name')->get();
         $presentEstimate = static function (array $estimate): array {
             $minHours = (float) $estimate['min_hours'];
@@ -56,7 +71,8 @@ class CustomerRequestController extends Controller
                 ->orderBy('title')
                 ->get(),
             'tasks' => $tasks,
-            'estimates' => $tasks->mapWithKeys(fn (Task $task) => [$task->id => $calculator->customerEstimate($task)]),
+            'estimates' => $tasks->getCollection()->mapWithKeys(fn (Task $task) => [$task->id => $calculator->customerEstimate($task)]),
+            'filters' => compact('status', 'sort', 'search'),
         ]);
     }
 
