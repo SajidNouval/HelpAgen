@@ -39,6 +39,11 @@ class CustomerRequestController extends Controller
             ->when($sort === 'oldest', fn ($query) => $query->orderBy('created_at')->orderBy('id'), fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'))
             ->paginate(15)
             ->withQueryString();
+        $tasks->getCollection()->each(function (Task $task) use ($calculator): void {
+            if ($task->status === Task::STATUS_COMPLETED) {
+                $task->setAttribute('actual_hours_display', $calculator->actualHoursForTask($task));
+            }
+        });
         $categories = Category::query()->orderBy('name')->get();
         $presentEstimate = static function (array $estimate): array {
             $minHours = (float) $estimate['min_hours'];

@@ -8,7 +8,7 @@ This repository is a Laravel 12 application. Put application code in `app/` (con
 
 - `composer install` installs PHP dependencies; `npm install` installs frontend dependencies.
 - `composer run setup` runs the project setup script, including environment/key setup, migrations, and frontend build.
-- `composer run dev` starts the Laravel server, queue listener, log viewer, and Vite development server together.
+- `composer run dev` starts the Laravel server, queue listener, log viewer, Vite development server, and Laravel scheduler worker together.
 - `npm run build` creates production frontend assets; `npm run dev` runs Vite in development mode.
 - `composer test` clears cached config and runs the Laravel/PHPUnit test suite. Use `php artisan test --filter=ProfileTest` to run a focused test.
 
@@ -36,12 +36,12 @@ Helpagen is a work-hour estimation and task management system for web developmen
 
 ### Effective Work Hours and Scheduling
 
-- The standard capacity is 8 effective hours per workday and 5 workdays per week (Monday through Friday), or 40 hours per week. Standard work hours are 08:00–16:00 Asia/Jakarta; schedule `tasks:auto-deduct` daily at 16:00 Asia/Jakarta.
+- The standard capacity is 8 effective hours per workday and 5 workdays per week (Monday through Friday), or 40 hours per week. Standard work hours are 08:00–16:00 Asia/Jakarta. Schedule `tasks:auto-deduct` each hour from 09:00 through 16:00 Asia/Jakarta; each run accounts for one elapsed effective work-hour.
 - Saturdays, Sundays, and dates in the `holidays` table are non-working days and must be skipped when calculating task dates.
 - Classifications map to fixed estimates: `minor` = 80 hours (10 effective workdays / 2 weeks); `major` = 240 hours (30 effective workdays / 6 weeks).
 - Keep scheduling calculations in `app/Services/WorkHourCalculator.php`.
 - Staff scheduling is hour-based. When a staff member has active `pending` or `in_progress` tasks, a newly assigned task starts after the queued `remaining_hours`. `in_review` and `completed` tasks do not consume active queue capacity. Carry unused capacity forward within the final workday so the next task can use the remaining hours of that day.
-- At 16:00 on an effective workday, `tasks:auto-deduct` consumes each staff member's daily capacity from eligible `in_progress` tasks in queue order and writes automatic work logs. When a task's `remaining_hours` reaches zero, set its status to `in_review`; do not mark it completed automatically.
+- At each hourly run from 09:00 through 16:00 on an effective workday, `tasks:auto-deduct` consumes one effective hour (pro-rated to staff `daily_effective_hours`) from eligible `in_progress` tasks in queue order and writes automatic work logs. Make each staff/hour run idempotent. When a task's `remaining_hours` reaches zero, set its status to `in_review`; do not mark it completed automatically. Actual duration starts at its `work_started` event (Staff acceptance or Admin assignment), counts only the 08:00–16:00 work window on weekdays excluding holidays, and is stored in `tasks.actual_hours` when submitted for review.
 - The task status lifecycle is `pending` → `in_progress` → `in_review` → `completed`. Staff can submit an in-progress task for review early, which sets its remaining hours to zero and status to `in_review`. Only the assigned staff member can change `in_review` to `completed`.
 - Calculate `estimated_end_date` by advancing through working hours and skipping weekends and recorded holidays.
 - Staff may have a configurable `daily_effective_hours` value managed by an admin. Use that value for staff-specific scheduling capacity. The standard monthly capacity display is the actual count of working days in the current month multiplied by 8 hours, as required by the product rules.
@@ -51,7 +51,7 @@ Helpagen is a work-hour estimation and task management system for web developmen
 Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware` and enforce role checks on server-side actions.
 
 - **Admin (`role = 'admin'`):** create and edit staff, configure `daily_effective_hours`, manage holidays manually or sync national holidays from `https://api-harilibur.pages.dev/api?year={year}` with the GitHub calendar fallback documented below, review customer submissions, adjust classification, assign staff, see estimated start/end dates, and view each staff member's real working-hour capacity for the current month.
-- **Staff (`role = 'staff'`):** see task boards for their own service category, accept unassigned matching tasks, move assigned tasks from `pending` to `in_progress`, write timestamped daily activity logs, submit finished tasks for review, and complete their own tasks after review.
+- **Staff (`role = 'staff'`):** see a Dashboard with task counts and a task board for their own service category. Accepting an unassigned task immediately assigns and starts it (`in_progress`); Admin assignment also starts the task immediately. There is no separate Start action. Staff can write timestamped activity logs while a task is in progress, submit it for review, and complete their own task after review.
 - **Customer (`role = 'customer'`):** submit a `new_program` ticket to create a project and its initial task, or a `modification` ticket for an existing project they own. They can view submission status, assigned staff, and `estimated_end_date`.
 
 
@@ -67,9 +67,9 @@ Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware`
   2. **Modifikasi / Chain Proyek yang Sudah Ada:** let the customer choose only a project they own; take the category from that project, collect modification title, description, and classification, then create a task on the existing project with `type = 'modification'` and the inherited category.
 - Customer project selection must be restricted server-side to projects owned by the authenticated customer. Never trust a submitted category for a modification; derive it from the selected project.
 - The customer sees their submissions, status, assigned Staff, estimated completion date, and a Tracking modal on the same page. The modal shows a timeline whose events include submission, Admin assignment or Staff acceptance, work start, timestamped daily Staff updates, automatic progress, review submission, and final completion. Display all event times in `Asia/Jakarta`.
-- The customer sees a simple status label: unassigned `pending` maps to **Menunggu Admin**, `pending` assigned to a Staff member or `in_progress` maps to **Dikerjakan oleh [Nama Staff]**, `in_review` maps to **Sedang Diperiksa**, and `completed` maps to **Selesai**. Admin and Customer only see review status; only the assigned Staff sees the final completion action.
+- The customer sees a simple status label: unassigned `pending` maps to **Menunggu Admin**, `in_progress` maps to **Dikerjakan oleh [Nama Staff]**, `in_review` maps to **Sedang Diperiksa**, and `completed` maps to **Selesai**. Admin and Customer only see review status; only the assigned Staff sees the final completion action.
 - When assigning a ticket, the admin staff selector should filter or visibly identify staff whose `category_id` matches the task/project category. Enforce category compatibility in server-side assignment validation as well as in the interface.
-- Admin and Staff task boards each have two lists: all non-completed tasks and completed tasks. Sort both newest to oldest. Admin sees every category and may assign unassigned pending tasks; Staff sees only tasks matching their own category and may accept only unassigned pending tasks in that category.
+- The Admin task board has lists for all non-completed tasks and completed tasks, sorted newest to oldest. Staff task board has two tables: **Tugas Masuk** lists pending tasks for the Staff category, sorted newest to oldest; **Tugas Staff** lists only tasks assigned to that Staff member, across active, in-review, and completed statuses, including completed-task actual effective hours. Staff may accept only unassigned pending tasks in their category. Admin sees every category and may assign unassigned pending tasks.
 - Staff acceptance must be atomic so a task can be claimed only once. Gather near-simultaneous claims in a short 250 ms arbitration window: the earliest claim wins; claims in the same millisecond go to the claimant with the lowest total active `remaining_hours` (`pending` plus `in_progress`), breaking equal loads by the lowest user ID. Store transient claims in `task_claims` and clear them after assignment.
 - The assigned Staff gets a **Detail** action beside the task action. Its page contains the activity timeline and, while `in_progress`, a form to add a daily update with an explicit date/time and message. Only the assigned Staff may view that internal detail page or add updates.
 
@@ -81,7 +81,7 @@ Use these fields and constraints when implementing or changing the corresponding
 - `categories`: `id`, `name`, and `description`.
 - `holidays`: unique `holiday_date` and `description`.
 - `projects`: `customer_id` (FK to users), required `category_id` (FK to categories), `title`, `description`, and `status` (`active`, `completed`).
-- `tasks`: `project_id` (FK to projects), required `category_id` (FK to categories), nullable `staff_id` (FK to users), `type` (`new_program`, `modification`), `classification` (`minor`, `major`), `title`, `description`, `estimated_hours`, `remaining_hours`, nullable `start_date`, nullable `estimated_end_date`, and `status` (`pending`, `in_progress`, `in_review`, `completed`).
+- `tasks`: `project_id` (FK to projects), required `category_id` (FK to categories), nullable `staff_id` (FK to users), `type` (`new_program`, `modification`), `classification` (`minor`, `major`), `title`, `description`, `estimated_hours`, nullable `actual_hours`, `remaining_hours`, nullable `start_date`, nullable `estimated_end_date`, and `status` (`pending`, `in_progress`, `in_review`, `completed`).
 - `work_logs`: `task_id`, `staff_id`, `work_date`, `hours_spent`, and `notes`.
 - `task_claims`: temporary staff claim attempts with `task_id`, `staff_id`, and microsecond `requested_at`; enforce uniqueness for each task/staff pair and delete claims once a task is assigned.
 - `task_activity_logs`: task timeline entries with nullable `actor_id`, event `type`, `message`, and timestamp `happened_at`.

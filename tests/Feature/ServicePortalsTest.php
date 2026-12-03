@@ -204,7 +204,7 @@ class ServicePortalsTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame($staffA->id, $task->fresh()->staff_id);
-        $this->assertSame(Task::STATUS_PENDING, $task->fresh()->status);
+        $this->assertSame(Task::STATUS_IN_PROGRESS, $task->fresh()->status);
         $this->assertDatabaseMissing('task_claims', ['task_id' => $task->id]);
         $this->assertDatabaseHas('task_activity_logs', [
             'task_id' => $task->id,
@@ -323,7 +323,7 @@ class ServicePortalsTest extends TestCase
         $insertTask($webProject, $web, 'Website rahasia', Task::STATUS_PENDING, '2026-01-06');
 
         $this->actingAs($staff)
-            ->get(route('staff.dashboard'))
+            ->get(route('staff.tasks.index'))
             ->assertOk()
             ->assertSeeInOrder(['WiFi paling baru', 'WiFi sedang berjalan', 'WiFi selesai'])
             ->assertDontSee('Website rahasia');
@@ -392,7 +392,7 @@ class ServicePortalsTest extends TestCase
         $this->assertSame(Task::STATUS_IN_REVIEW, $task->fresh()->status);
 
         $this->actingAs($staff)
-            ->get(route('staff.dashboard'))
+            ->get(route('staff.tasks.index'))
             ->assertOk()
             ->assertSee('Selesaikan');
 
@@ -568,9 +568,10 @@ class ServicePortalsTest extends TestCase
         ]);
 
         $this->actingAs($staff)
-            ->get(route('staff.tasks.show', $task))
+            ->get(route('staff.tasks.index'))
             ->assertOk()
-            ->assertSee('Tulis log harian');
+            ->assertSee('Log')
+            ->assertSee('Apa yang dikerjakan?');
 
         $this->post(route('staff.tasks.activity-logs.store', $task), [
             'happened_at' => '2026-12-03T14:35',

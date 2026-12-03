@@ -1,15 +1,18 @@
 <x-app-layout>
     <x-slot name="header">
         <div>
-            <p class="text-sm font-medium text-indigo-600">Portal Staff / Detail Tugas</p>
-            <h1 class="mt-1 text-2xl font-bold text-gray-900">{{ $task->title }}</h1>
+            <p class="text-sm font-medium text-sky-600">Portal Staff / Riwayat Log</p>
+            <h1 class="mt-1 text-2xl font-bold text-gray-900">Riwayat Log</h1>
             <p class="mt-1 text-sm text-gray-500">{{ $task->project->title }} · Customer {{ $task->project->customer->name }}</p>
         </div>
     </x-slot>
 
-    <div class="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
         <x-flash-messages />
-        <a href="{{ route('staff.dashboard') }}" class="text-sm font-semibold text-indigo-700 hover:text-indigo-900">← Kembali ke daftar tugas</a>
+        <div class="grid items-start gap-6 lg:grid-cols-4">
+            @include('staff.partials.sidebar')
+            <main class="min-w-0 space-y-6 lg:col-span-3">
+        <a href="{{ route('staff.tasks.index') }}" class="text-sm font-semibold text-sky-700 hover:text-sky-900">← Kembali ke daftar tugas</a>
 
         <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <div class="flex flex-wrap items-center gap-2">
@@ -19,23 +22,6 @@
             </div>
             @if ($task->description)<p class="mt-4 whitespace-pre-line text-sm text-gray-700">{{ $task->description }}</p>@endif
         </section>
-
-        @if ($task->status === 'in_progress')
-            <section class="rounded-2xl border border-indigo-100 bg-white p-6 shadow-sm">
-                <h2 class="text-lg font-semibold text-gray-900">Tulis log harian</h2>
-                <p class="mt-1 text-sm text-gray-500">Catatan akan tampil pada tracking tugas Customer beserta tanggal dan waktunya.</p>
-                <form method="POST" action="{{ route('staff.tasks.activity-logs.store', $task) }}" class="mt-5 space-y-4">
-                    @csrf
-                    <label class="block text-sm font-medium text-gray-700">Tanggal dan waktu
-                        <input type="datetime-local" name="happened_at" value="{{ old('happened_at', now(config('app.timezone'))->format('Y-m-d\TH:i')) }}" max="{{ now(config('app.timezone'))->format('Y-m-d\TH:i') }}" required class="mt-1 w-full rounded-lg border-gray-300">
-                    </label>
-                    <label class="block text-sm font-medium text-gray-700">Catatan pekerjaan
-                        <textarea name="message" rows="4" maxlength="5000" required placeholder="Tuliskan pekerjaan yang dilakukan atau perkembangan hari ini..." class="mt-1 w-full rounded-lg border-gray-300">{{ old('message') }}</textarea>
-                    </label>
-                    <button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-700">Simpan Log Harian</button>
-                </form>
-            </section>
-        @endif
 
         <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <div class="mb-5"><h2 class="text-lg font-semibold text-gray-900">Riwayat aktivitas</h2><p class="mt-1 text-sm text-gray-500">Waktu ditampilkan dalam WIB.</p></div>
@@ -55,5 +41,7 @@
                 @endforelse
             </ol>
         </section>
+            </main>
+        </div>
     </div>
 </x-app-layout>

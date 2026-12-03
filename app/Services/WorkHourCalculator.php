@@ -237,6 +237,69 @@ class WorkHourCalculator
         return $workingDays * $dailyEffectiveHours;
     }
 
+    /** Count effective working hours between two timestamps, clipped to 08:00–16:00. */
+    public function effectiveHoursBetween(CarbonInterface $start, CarbonInterface $end, float $dailyEffectiveHours = 8): float
+    {
+        if ($dailyEffectiveHours <= 0) {
+            throw new InvalidArgumentException('Jam kerja efektif harian harus lebih dari 0.');
+        }
+
+        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $start = CarbonImmutable::instance($start)->setTimezone($timezone);
+        $end = CarbonImmutable::instance($end)->setTimezone($timezone);
+        if ($end->lessThanOrEqualTo($start)) {
+            return 0.0;
+        }
+
+        $holidayDates = Holiday::query()
+            ->whereBetween('holiday_date', [$start->toDateString(), $end->toDateString()])
+            ->pluck('holiday_date')->map(fn ($date) => substr((string) $date, 0, 10))->all();
+        $total = 0.0;
+
+        for ($date = $start->startOfDay(); $date->lte($end->startOfDay()); $date = $date->addDay()) {
+            if ($date->isWeekend() || in_array($date->toDateString(), $holidayDates, true)) {
+                continue;
+            }
+
+            $workStart = $date->setTime(8, 0);
+            $workEnd = $date->setTime(16, 0);
+            $overlapStart = $start->greaterThan($workStart) ? $start : $workStart;
+            $overlapEnd = $end->lessThan($workEnd) ? $end : $workEnd;
+            if ($overlapEnd->greaterThan($overlapStart)) {
+                $total += ($overlapEnd->getTimestamp() - $overlapStart->getTimestamp()) / 3600 * ($dailyEffectiveHours / 8);
+            }
+        }
+
+        return round($total, 2);
+    }
+
+    /** Resolve the task's actual effective duration from its start and finish events. */
+    public function actualHoursForTask(Task $task, ?CarbonInterface $finishedAt = null): float
+    {
+        if ($task->actual_hours !== null) {
+            return (float) $task->actual_hours;
+        }
+
+        $events = $task->relationLoaded('activityLogs')
+            ? $task->activityLogs
+            : $task->activityLogs()->get();
+        $startedAt = $events->firstWhere('type', 'work_started')?->happened_at;
+        if (! $startedAt) {
+            $startedAt = $task->created_at;
+        }
+        if (! $startedAt) {
+            return 0.0;
+        }
+
+        $startedAt = CarbonImmutable::parse($startedAt, config('app.timezone'));
+        $finishEvent = $events->first(fn ($event) => in_array($event->type, ['review_requested', 'completed'], true)
+            && CarbonImmutable::parse($event->happened_at)->greaterThanOrEqualTo($startedAt));
+        $endedAt = $finishEvent?->happened_at ?? $finishedAt ?? now(config('app.timezone'));
+        $dailyHours = (float) ($task->staff?->daily_effective_hours ?: 8);
+
+        return $this->effectiveHoursBetween($startedAt, CarbonImmutable::parse($endedAt, config('app.timezone')), $dailyHours);
+    }
+
     /**
      * Pure scheduling calculation for deterministic tests and non-model callers.
      *

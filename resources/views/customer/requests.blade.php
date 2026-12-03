@@ -61,7 +61,11 @@
                                 <td class="px-5 py-4">@if ($task->status === 'completed')<span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Selesai</span>@elseif ($task->status === 'in_review')<span class="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">Sedang Diperiksa</span>@elseif ($task->staff)<span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Progress</span>@else<span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Pending</span>@endif</td>
                                 @php($estimate = $estimates[$task->id])
                                 <td class="px-4 py-4 align-top text-gray-700">
-                                    <p class="whitespace-nowrap font-semibold">{{ number_format($estimate['min_hours'], 0, ',', '.') }}@if ($estimate['max_hours'] > $estimate['min_hours'])–{{ number_format($estimate['max_hours'], 0, ',', '.') }}@endif jam</p>
+                                    @if ($task->status === 'completed')
+                                        <p class="whitespace-nowrap font-semibold">Total pengerjaan: {{ number_format((float) ($task->actual_hours_display ?? $task->actual_hours ?? 0), 2, ',', '.') }} jam</p>
+                                    @else
+                                        <p class="whitespace-nowrap font-semibold">{{ number_format($estimate['min_hours'], 0, ',', '.') }}@if ($estimate['max_hours'] > $estimate['min_hours'])–{{ number_format($estimate['max_hours'], 0, ',', '.') }}@endif jam</p>
+                                    @endif
                                     @if ($estimate['min_end_date'])
                                         <p class="mt-1 text-xs text-gray-500">{{ $estimate['min_end_date']->format('d/m/Y') }}@if ($estimate['max_end_date'] && ! $estimate['max_end_date']->equalTo($estimate['min_end_date'])) – {{ $estimate['max_end_date']->format('d/m/Y') }}@endif</p>
                                     @elseif ($estimate['staff_count'] === 0)

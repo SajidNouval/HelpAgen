@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\TaskActivityLogger;
+use App\Services\WorkHourCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,23 +17,45 @@ class TaskController extends Controller
 {
     public function index(Request $request): View
     {
-        $categoryId = $request->user()->category_id;
-        $openTasks = Task::query()
+        $staff = $request->user();
+        $categoryId = $staff->category_id;
+        $activeQueue = Task::query()
+            ->where('staff_id', $staff->id)
+            ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS]);
+
+        return view('staff.dashboard', [
+            'stats' => [
+                'available' => Task::query()->where('category_id', $categoryId)->whereNull('staff_id')->where('status', Task::STATUS_PENDING)->count(),
+                'my_queue' => (clone $activeQueue)->count(),
+                'in_review' => Task::query()->where('staff_id', $staff->id)->where('status', Task::STATUS_IN_REVIEW)->count(),
+                'completed' => Task::query()->where('staff_id', $staff->id)->where('status', Task::STATUS_COMPLETED)->count(),
+                'remaining_hours' => (float) (clone $activeQueue)->sum('remaining_hours'),
+            ],
+        ]);
+    }
+
+    public function tasks(Request $request, WorkHourCalculator $calculator): View
+    {
+        $staff = $request->user();
+        $categoryId = $staff->category_id;
+        $incomingTasks = Task::query()
             ->where('category_id', $categoryId)
-            ->where('status', '!=', Task::STATUS_COMPLETED)
+            ->where('status', Task::STATUS_PENDING)
             ->with(['project.customer', 'category', 'staff'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
-        $completedTasks = Task::query()
-            ->where('category_id', $categoryId)
-            ->where('status', Task::STATUS_COMPLETED)
-            ->with(['project.customer', 'category', 'staff'])
+        $staffTasks = Task::query()
+            ->where('staff_id', $staff->id)
+            ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->get();
 
-        return view('staff.tasks.index', compact('openTasks', 'completedTasks'));
+        $staffTasks->where('status', Task::STATUS_COMPLETED)
+            ->each(fn (Task $task) => $task->setAttribute('actual_hours_display', $calculator->actualHoursForTask($task)));
+
+        return view('staff.tasks.index', compact('incomingTasks', 'staffTasks'));
     }
 
     public function accept(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse
@@ -96,6 +119,7 @@ class TaskController extends Controller
             })->first();
 
             $lockedTask->staff_id = $winner->staff_id;
+            $lockedTask->status = Task::STATUS_IN_PROGRESS;
             $lockedTask->save();
             $assignedStaff = User::query()->findOrFail($winner->staff_id);
             $activityLogger->record(
@@ -104,13 +128,14 @@ class TaskController extends Controller
                 'staff_accepted',
                 'Tugas diterima oleh '.$assignedStaff->name.'.',
             );
+            $activityLogger->record($lockedTask, $assignedStaff, 'work_started', 'Tugas langsung mulai dikerjakan setelah diterima.');
             DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
 
             return (int) $winner->staff_id;
         });
 
         if ($winnerId === (int) $staff->id) {
-            return back()->with('success', 'Tugas berhasil Anda terima dan masuk ke antrean kerja Anda.');
+            return back()->with('success', 'Tugas berhasil diterima dan langsung mulai dikerjakan.');
         }
 
         if ($winnerId !== null) {
@@ -120,24 +145,6 @@ class TaskController extends Controller
         }
 
         return back()->withErrors(['task' => 'Tugas ini sudah tidak tersedia untuk diterima.']);
-    }
-
-    public function start(Request $request, Task $task): RedirectResponse
-    {
-        abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
-        abort_unless($task->status === Task::STATUS_PENDING, 409, 'Tugas tidak lagi menunggu untuk dimulai.');
-        abort_if($task->start_date && $task->start_date->isFuture(), 409, 'Tugas belum mencapai tanggal mulai estimasi.');
-        abort_if(Task::query()->where('staff_id', $request->user()->id)->where('status', Task::STATUS_IN_PROGRESS)->exists(), 409, 'Ajukan peninjauan tugas yang sedang dikerjakan sebelum memulai antrean berikutnya.');
-
-        DB::transaction(function () use ($request, $task): void {
-            $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
-            abort_unless((int) $lockedTask->staff_id === (int) $request->user()->id, 403);
-            abort_unless($lockedTask->status === Task::STATUS_PENDING, 409);
-            $lockedTask->update(['status' => Task::STATUS_IN_PROGRESS]);
-            app(TaskActivityLogger::class)->record($lockedTask, $request->user(), 'work_started', 'Tugas mulai dikerjakan.');
-        });
-
-        return back()->with('success', 'Tugas berhasil dimulai.');
     }
 
     public function show(Request $request, Task $task): View
@@ -179,16 +186,18 @@ class TaskController extends Controller
         return back()->with('success', 'Catatan harian berhasil disimpan dan akan terlihat pada tracking customer.');
     }
 
-    public function submitForReview(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse
+    public function submitForReview(Request $request, Task $task, TaskActivityLogger $activityLogger, WorkHourCalculator $calculator): RedirectResponse
     {
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
         abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Hanya tugas yang sedang dikerjakan yang dapat diajukan untuk peninjauan.');
 
-        DB::transaction(function () use ($request, $task, $activityLogger): void {
+        DB::transaction(function () use ($request, $task, $activityLogger, $calculator): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_unless((int) $lockedTask->staff_id === (int) $request->user()->id, 403);
             abort_unless($lockedTask->status === Task::STATUS_IN_PROGRESS, 409);
+            $lockedTask->actual_hours = $calculator->actualHoursForTask($lockedTask, now(config('app.timezone')));
             $lockedTask->update([
+                'actual_hours' => $lockedTask->actual_hours,
                 'remaining_hours' => 0,
                 'status' => Task::STATUS_IN_REVIEW,
             ]);
@@ -198,16 +207,18 @@ class TaskController extends Controller
         return back()->with('success', 'Tugas berhasil diajukan untuk peninjauan akhir.');
     }
 
-    public function complete(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse
+    public function complete(Request $request, Task $task, TaskActivityLogger $activityLogger, WorkHourCalculator $calculator): RedirectResponse
     {
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 403);
         abort_unless($task->status === Task::STATUS_IN_REVIEW, 409, 'Tugas harus diajukan untuk peninjauan sebelum diselesaikan.');
 
-        DB::transaction(function () use ($request, $task, $activityLogger): void {
+        DB::transaction(function () use ($request, $task, $activityLogger, $calculator): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_unless((int) $lockedTask->staff_id === (int) auth()->id(), 403);
             abort_unless($lockedTask->status === Task::STATUS_IN_REVIEW, 409);
+            $actualHours = $calculator->actualHoursForTask($lockedTask, now(config('app.timezone')));
             $lockedTask->update([
+                'actual_hours' => $actualHours,
                 'remaining_hours' => 0,
                 'status' => Task::STATUS_COMPLETED,
             ]);

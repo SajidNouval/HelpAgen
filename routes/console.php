@@ -9,6 +9,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('tasks:auto-deduct')
-    ->dailyAt('16:00')
+    ->hourlyAt(0)
+    ->between('09:00', '16:00')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();

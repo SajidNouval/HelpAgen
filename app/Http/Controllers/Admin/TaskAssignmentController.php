@@ -83,6 +83,7 @@ class TaskAssignmentController extends Controller
 
             $lockedTask->classification = $validated['classification'];
             $lockedTask->staff_id = $staff->id;
+            $lockedTask->status = Task::STATUS_IN_PROGRESS;
             $lockedTask->save();
             DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
             $activityLogger->record(
@@ -91,8 +92,9 @@ class TaskAssignmentController extends Controller
                 'admin_assigned',
                 'Tugas ditugaskan Admin kepada '.$staff->name.'.',
             );
+            $activityLogger->record($lockedTask, $staff, 'work_started', 'Tugas langsung mulai dikerjakan setelah di-assign Admin.');
         });
 
-        return back()->with('success', 'Tugas berhasil diberikan kepada staff dengan estimasi tanggal selesai.');
+        return back()->with('success', 'Tugas berhasil di-assign dan langsung mulai dikerjakan oleh staff.');
     }
 }
