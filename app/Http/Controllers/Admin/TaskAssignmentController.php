@@ -16,21 +16,18 @@ use Illuminate\View\View;
 
 class TaskAssignmentController extends Controller
 {
-    public function index(): View
+    public function index(WorkHourCalculator $calculator): View
     {
+        $tasks = Task::query()
+            ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+        $tasks->where('status', Task::STATUS_COMPLETED)
+            ->each(fn (Task $task) => $task->setAttribute('actual_hours_display', $calculator->actualHoursForTask($task)));
+
         return view('admin.tasks.index', [
-            'openTasks' => Task::query()
-                ->where('status', '!=', Task::STATUS_COMPLETED)
-                ->with(['project.customer', 'category', 'staff'])
-                ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->get(),
-            'completedTasks' => Task::query()
-                ->where('status', Task::STATUS_COMPLETED)
-                ->with(['project.customer', 'category', 'staff'])
-                ->orderByDesc('updated_at')
-                ->orderByDesc('id')
-                ->get(),
+            'tasks' => $tasks,
             'staffByCategory' => User::query()
                 ->where('role', 'staff')
                 ->with('category')

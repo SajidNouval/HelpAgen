@@ -1,6 +1,9 @@
 <x-app-layout>
     <x-slot name="header"><div><p class="text-sm font-medium text-indigo-600">Admin / Perencanaan</p><h1 class="mt-1 text-2xl font-bold text-gray-900">Kapasitas Staff · {{ $monthLabel }}</h1></div></x-slot>
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
+        <div class="grid items-start gap-6 lg:grid-cols-4">
+            @include('admin.partials.sidebar')
+            <main class="min-w-0 lg:col-span-3">
         <x-flash-messages />
         <div class="mb-6 rounded-2xl bg-slate-900 p-6 text-white"><p class="text-sm text-slate-300">Hari kerja nyata bulan ini setelah mengurangi weekend dan holidays</p><p class="mt-2 text-3xl font-bold">{{ $workingDays }} hari <span class="text-slate-400">× 8 jam</span> = {{ $monthlyHours }} jam / staff</p></div>
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -10,6 +13,8 @@
                     <div class="mt-5 flex items-end justify-between border-t pt-4"><div><p class="text-xs text-gray-500">Kapasitas efektif bulan ini</p><p class="text-2xl font-bold text-gray-900">{{ $monthlyHours }} jam</p></div><div class="text-right text-xs text-gray-500">{{ $member->assignedTasks()->whereIn('status', ['pending', 'in_progress'])->sum('remaining_hours') }} jam antrean</div></div>
                 </article>
             @empty <div class="rounded-2xl bg-white p-8 text-gray-500">Belum ada staff.</div> @endforelse
+        </div>
+            </main>
         </div>
     </div>
 </x-app-layout>

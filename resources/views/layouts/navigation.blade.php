@@ -3,6 +3,7 @@
         <div class="flex justify-between h-16">
             <div class="flex items-center gap-8">
                 <a href="{{ route('dashboard') }}" class="text-lg font-bold tracking-tight text-indigo-700">Helpagen</a>
+                @if (Auth::user()->role !== 'admin')
                 <div class="hidden sm:flex items-center gap-5 text-sm font-medium text-gray-600">
                     @if (Auth::user()->role === 'admin')
                         <a href="{{ route('admin.dashboard') }}">Ringkasan</a>
@@ -17,6 +18,7 @@
                         <a href="{{ route('customer.dashboard') }}" class="hidden">Pengajuan Saya</a>
                     @endif
                 </div>
+                @endif
             </div>
             <div class="hidden sm:flex items-center gap-4 text-sm">
                 <span class="text-gray-500">{{ Auth::user()->name }}</span>
@@ -25,8 +27,9 @@
                     <button class="rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100">Keluar</button>
                 </form>
             </div>
-            <button @click="open = ! open" class="sm:hidden p-2 text-gray-500">Menu</button>
+            @if (Auth::user()->role !== 'admin')<button @click="open = ! open" class="sm:hidden p-2 text-gray-500">Menu</button>@endif
         </div>
+        @if (Auth::user()->role !== 'admin')
         <div x-show="open" x-cloak class="sm:hidden border-t py-3 space-y-2">
             @if (Auth::user()->role === 'admin')
                 <a class="block py-1" href="{{ route('admin.dashboard') }}">Ringkasan</a>
@@ -41,5 +44,6 @@
                 <a class="block py-1" href="{{ route('customer.dashboard') }}">Pengajuan Saya</a>
             @endif
         </div>
+        @endif
     </div>
 </nav>

@@ -16,7 +16,32 @@ class HolidayController extends Controller
 {
     public function index(): View
     {
-        return view('admin.holidays.index', ['holidays' => Holiday::query()->orderBy('holiday_date')->get()]);
+        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $now = CarbonImmutable::now($timezone);
+        $year = (int) request()->query('year', $now->year);
+        $month = (int) request()->query('month', $now->month);
+        if ($year < 2000 || $year > 2200 || $month < 1 || $month > 12) {
+            $year = $now->year;
+            $month = $now->month;
+        }
+
+        $calendarMonth = CarbonImmutable::create($year, $month, 1, 0, 0, 0, $timezone);
+        $calendarStart = $calendarMonth->startOfWeek(CarbonImmutable::MONDAY);
+        $calendarEnd = $calendarMonth->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
+        $calendarDays = [];
+        for ($date = $calendarStart; $date->lte($calendarEnd); $date = $date->addDay()) {
+            $calendarDays[] = $date;
+        }
+
+        return view('admin.holidays.index', [
+            'holidays' => Holiday::query()->orderBy('holiday_date')->get(),
+            'calendarMonth' => $calendarMonth,
+            'calendarDays' => $calendarDays,
+            'calendarHolidays' => Holiday::query()
+                ->whereBetween('holiday_date', [$calendarStart->toDateString(), $calendarEnd->toDateString()])
+                ->get()
+                ->keyBy(fn (Holiday $holiday) => $holiday->holiday_date->toDateString()),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

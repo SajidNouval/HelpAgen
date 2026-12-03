@@ -1,0 +1,11 @@
+<aside class="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6">
+    <h2 class="text-xs font-bold tracking-[0.16em] text-slate-400">MENU</h2>
+    <nav class="mt-4 flex flex-col items-start gap-4" aria-label="Menu Admin">
+        <a href="{{ route('admin.dashboard') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('admin.dashboard'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('admin.dashboard')])>Dashboard</a>
+        <a href="{{ route('admin.tasks.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('admin.tasks.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('admin.tasks.*')])>Assign Tugas</a>
+        <a href="{{ route('admin.staff.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('admin.staff.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('admin.staff.*')])>Staff</a>
+        <a href="{{ route('admin.categories.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('admin.categories.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('admin.categories.*')])>Kategori</a>
+        <a href="{{ route('admin.holidays.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('admin.holidays.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('admin.holidays.*')])>Holidays</a>
+        <a href="{{ route('admin.capacity.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('admin.capacity.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('admin.capacity.*')])>Kapasitas</a>
+    </nav>
+</aside>

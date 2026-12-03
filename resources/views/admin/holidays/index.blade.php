@@ -1,36 +1,99 @@
 <x-app-layout>
     <x-slot name="header"><div><p class="text-sm font-medium text-indigo-600">Admin / Kalender Kerja</p><h1 class="mt-1 text-2xl font-bold text-gray-900">Kelola Holidays</h1></div></x-slot>
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <x-flash-messages />
-        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]">
-            <section class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-                <h2 class="text-lg font-semibold">Tambah hari libur</h2>
-                <form method="POST" action="{{ route('admin.holidays.store') }}" class="mt-4 grid gap-4 sm:grid-cols-2">@csrf
-                    <label class="text-sm font-medium">Tanggal<input type="date" name="holiday_date" value="{{ old('holiday_date') }}" required class="mt-1 w-full rounded-lg border-gray-300"></label>
-                    <label class="text-sm font-medium">Keterangan<input name="description" value="{{ old('description') }}" required maxlength="255" class="mt-1 w-full rounded-lg border-gray-300"></label>
-                    <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white sm:col-span-2">Simpan tanggal libur</button>
-                </form>
-            </section>
-            <section class="rounded-2xl bg-indigo-700 p-6 text-white">
-                <h2 class="text-lg font-semibold">Sinkron libur nasional</h2>
-                <p class="mt-2 text-sm text-indigo-100">Ambil kalender libur nasional dan cuti bersama untuk tahun {{ now(config('app.timezone'))->year }}.</p>
-                <form method="POST" action="{{ route('admin.holidays.sync') }}" class="mt-5">@csrf<button type="submit" class="rounded-lg bg-white px-4 py-2 font-semibold text-indigo-700">Sync Libur Nasional</button></form>
-            </section>
-        </div>
-        <section class="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-            <div class="border-b px-6 py-4"><h2 class="font-semibold">Kalender hari libur</h2></div>
-            <div class="divide-y divide-gray-100">
-                @forelse ($holidays as $holiday)
-                    <div class="grid gap-3 p-4 md:grid-cols-[1fr_2fr_auto]">
-                        <form method="POST" action="{{ route('admin.holidays.update', $holiday) }}" class="grid gap-3 md:col-span-2 md:grid-cols-[1fr_2fr_auto]">@csrf @method('PUT')
-                            <input type="date" name="holiday_date" value="{{ $holiday->holiday_date->toDateString() }}" required class="rounded-lg border-gray-300 text-sm">
-                            <input name="description" value="{{ $holiday->description }}" required class="rounded-lg border-gray-300 text-sm">
-                            <button type="submit" class="rounded-lg border border-gray-300 px-3 py-2 text-sm">Simpan</button>
-                        </form>
-                        <form method="POST" action="{{ route('admin.holidays.destroy', $holiday) }}" onsubmit="return confirm('Hapus tanggal libur ini?')">@csrf @method('DELETE')<button type="submit" class="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700">Hapus</button></form>
+    <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
+        <div class="grid items-start gap-6 lg:grid-cols-4">
+            @include('admin.partials.sidebar')
+            <main x-data="{ addOpen: @js($errors->any() && old('_holiday_id') === null) }" x-on:keydown.escape.window="addOpen = false" class="min-w-0 space-y-6 lg:col-span-3">
+                <x-flash-messages />
+
+                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:px-7">
+                        <div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Kalender Hari Libur</p><h2 class="mt-1 text-2xl font-semibold capitalize text-slate-900">{{ $calendarMonth->locale('id')->translatedFormat('F Y') }}</h2></div>
+                        <div class="flex items-center gap-2">
+                            <a href="{{ route('admin.holidays.index', ['month' => $calendarMonth->subMonth()->month, 'year' => $calendarMonth->subMonth()->year]) }}" class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg text-slate-600 hover:bg-slate-50" aria-label="Bulan sebelumnya">&larr;</a>
+                            <a href="{{ route('admin.holidays.index') }}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Hari ini</a>
+                            <a href="{{ route('admin.holidays.index', ['month' => $calendarMonth->addMonth()->month, 'year' => $calendarMonth->addMonth()->year]) }}" class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg text-slate-600 hover:bg-slate-50" aria-label="Bulan berikutnya">&rarr;</a>
+                        </div>
+                    </header>
+                    <div class="p-4 sm:p-6">
+                        <div class="grid grid-cols-7 border-l border-t border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-600"><span class="border-b border-r border-slate-200 py-3">Senin</span><span class="border-b border-r border-slate-200 py-3">Selasa</span><span class="border-b border-r border-slate-200 py-3">Rabu</span><span class="border-b border-r border-slate-200 py-3">Kamis</span><span class="border-b border-r border-slate-200 py-3">Jumat</span><span class="border-b border-r border-slate-200 py-3 text-slate-500">Sabtu</span><span class="border-b border-r border-slate-200 py-3 text-slate-500">Minggu</span></div>
+                        <div class="grid grid-cols-7 border-l border-slate-200">
+                            @foreach ($calendarDays as $day)
+                                @php($calendarHoliday = $calendarHolidays->get($day->toDateString()))
+                                <div class="min-h-[82px] border-b border-r border-slate-200 p-1.5 sm:min-h-28 sm:p-2.5 {{ $day->month !== $calendarMonth->month ? 'bg-slate-50 text-slate-300' : ($calendarHoliday ? 'bg-rose-50' : ($day->isWeekend() ? 'bg-slate-50' : 'bg-white')) }}">
+                                    <div class="flex items-center justify-between"><span class="flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium {{ $calendarHoliday ? 'bg-rose-600 font-semibold text-white' : ($day->isToday() ? 'bg-indigo-600 font-semibold text-white' : ($day->month === $calendarMonth->month ? 'text-slate-700' : 'text-slate-300')) }}">{{ $day->day }}</span>@if ($calendarHoliday)<span class="hidden text-[10px] font-semibold uppercase tracking-wide text-rose-700 sm:inline">Libur</span>@endif</div>
+                                    @if ($calendarHoliday)<p title="{{ $calendarHoliday->description }}" class="mt-2 line-clamp-2 break-words text-[10px] leading-4 text-rose-700 sm:text-xs">{{ $calendarHoliday->description }}</p>@endif
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500"><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-rose-600"></span>Hari libur</span><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>Akhir pekan</span><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-indigo-600"></span>Hari ini</span></div>
                     </div>
-                @empty <p class="p-6 text-sm text-gray-500">Belum ada tanggal libur.</p> @endforelse
-            </div>
-        </section>
+                </section>
+
+                <section class="flex flex-col justify-between gap-4 rounded-2xl bg-indigo-700 p-5 text-white sm:flex-row sm:items-center sm:p-6">
+                    <div><h2 class="text-lg font-semibold">Sinkronisasi libur nasional</h2><p class="mt-1 text-sm text-indigo-100">Sinkronkan tanggal merah tahun berjalan ke kalender dan daftar hari libur.</p></div>
+                    <form method="POST" action="{{ route('admin.holidays.sync') }}">@csrf<button type="submit" class="whitespace-nowrap rounded-xl bg-white px-5 py-3 text-sm font-semibold text-indigo-700 shadow-sm hover:bg-indigo-50">Sync Libur Nasional {{ now(config('app.timezone'))->year }}</button></form>
+                </section>
+
+                <section>
+                    <div class="mb-4 flex items-center justify-between gap-3"><div><h2 class="text-xl font-bold text-gray-900">Daftar Hari Libur</h2><p class="mt-1 text-sm text-gray-500">Data kalender yang tersimpan dan dapat dikelola di sini.</p></div><button type="button" x-on:click="addOpen = true" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Hari Libur</button></div>
+                    <div class="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
+                        <div class="overflow-x-auto"><table class="w-full min-w-[760px] divide-y divide-indigo-100 text-left text-sm">
+                            <thead class="bg-indigo-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="w-44 px-5 py-3">Tanggal</th><th class="px-5 py-3">Keterangan</th><th class="w-36 px-5 py-3 text-right">Aksi</th></tr></thead>
+                            <tbody class="divide-y divide-indigo-50">
+                                @forelse ($holidays as $holiday)
+                                    @php($editingThisHoliday = (string) old('_holiday_id') === (string) $holiday->id)
+                                    <tr x-data="{ editOpen: @js($errors->any() && $editingThisHoliday), deleteOpen: false }" x-on:keydown.escape.window="editOpen = false; deleteOpen = false" class="hover:bg-indigo-50/50">
+                                        <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">{{ $holiday->holiday_date->locale('id')->translatedFormat('d F Y') }}</td><td class="px-5 py-4 text-slate-600">{{ $holiday->description }}</td>
+                                        <td class="px-5 py-4"><div class="flex justify-end gap-2 whitespace-nowrap"><button type="button" x-on:click="editOpen = true" class="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Edit</button><button type="button" x-on:click="deleteOpen = true" class="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button></div>
+
+                                            <div x-cloak x-show="editOpen" x-transition.opacity x-on:click.self="editOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-holiday-title-{{ $holiday->id }}">
+                                                <section x-show="editOpen" x-transition class="w-full max-w-xl rounded-2xl bg-white shadow-2xl"><header class="flex items-start justify-between gap-4 border-b border-indigo-100 p-5 sm:p-6"><div><p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Kalender Kerja</p><h2 id="edit-holiday-title-{{ $holiday->id }}" class="mt-1 text-lg font-bold text-slate-900">Edit Hari Libur</h2></div><button type="button" x-on:click="editOpen = false" aria-label="Tutup" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100">&#10005;</button></header>
+                                                    <form method="POST" action="{{ route('admin.holidays.update', $holiday) }}" class="grid gap-4 p-5 sm:p-6">@csrf @method('PUT')<input type="hidden" name="_holiday_id" value="{{ $holiday->id }}"><label class="text-sm font-medium text-slate-700">Tanggal<input type="date" name="holiday_date" value="{{ $editingThisHoliday ? old('holiday_date', $holiday->holiday_date->toDateString()) : $holiday->holiday_date->toDateString() }}" required class="mt-1 w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-slate-700">Keterangan<input name="description" value="{{ $editingThisHoliday ? old('description', $holiday->description) : $holiday->description }}" required maxlength="255" class="mt-1 w-full rounded-lg border-gray-300"></label><div class="flex justify-end gap-3 border-t border-indigo-100 pt-4"><button type="button" x-on:click="editOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Simpan Perubahan</button></div></form>
+                                                </section>
+                                            </div>
+                                            <div x-cloak x-show="deleteOpen" x-transition.opacity x-on:click.self="deleteOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-holiday-title-{{ $holiday->id }}"><section x-show="deleteOpen" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 id="delete-holiday-title-{{ $holiday->id }}" class="text-lg font-bold text-slate-900">Hapus Hari Libur?</h2><p class="mt-2 text-sm leading-6 text-slate-600">{{ $holiday->holiday_date->locale('id')->translatedFormat('d F Y') }} · {{ $holiday->description }}</p><div class="mt-6 flex justify-end gap-3"><button type="button" x-on:click="deleteOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><form method="POST" action="{{ route('admin.holidays.destroy', $holiday) }}">@csrf @method('DELETE')<button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">Ya, Hapus</button></form></div></section></div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="px-5 py-12 text-center text-slate-500">Belum ada hari libur terdaftar.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table></div>
+                    </div>
+                </section>
+
+                <div x-cloak x-show="addOpen" x-transition.opacity x-on:click.self="addOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-holiday-title">
+                    <section x-show="addOpen" x-transition class="w-full max-w-xl rounded-2xl bg-white shadow-2xl"><header class="flex items-start justify-between gap-4 border-b border-indigo-100 p-5 sm:p-6"><div><p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Kalender Kerja</p><h2 id="add-holiday-title" class="mt-1 text-lg font-bold text-slate-900">Tambah Hari Libur</h2></div><button type="button" x-on:click="addOpen = false" aria-label="Tutup" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100">&#10005;</button></header>
+                        <form method="POST" action="{{ route('admin.holidays.store') }}" class="grid gap-4 p-5 sm:p-6">@csrf<label class="text-sm font-medium text-slate-700">Tanggal<input type="date" name="holiday_date" value="{{ old('holiday_date') }}" required class="mt-1 w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-slate-700">Keterangan<input name="description" value="{{ old('description') }}" required maxlength="255" placeholder="Nama hari libur" class="mt-1 w-full rounded-lg border-gray-300"></label><div class="flex justify-end gap-3 border-t border-indigo-100 pt-4"><button type="button" x-on:click="addOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Tambah Hari Libur</button></div></form>
+                    </section>
+                </div>
+            </main>
+        </div>
     </div>
+    <script>
+        (() => {
+            const renderedDate = @js(now(config('app.timezone'))->toDateString());
+            const jakartaDate = () => {
+                const parts = new Intl.DateTimeFormat('en-US', {
+                    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+                }).formatToParts(new Date()).reduce((result, part) => {
+                    result[part.type] = part.value;
+                    return result;
+                }, {});
+
+                return `${parts.year}-${parts.month}-${parts.day}`;
+            };
+            const refreshAfterDateChange = () => {
+                if (jakartaDate() !== renderedDate) {
+                    window.location.replace(@js(route('admin.holidays.index')));
+                    return;
+                }
+
+                window.setTimeout(refreshAfterDateChange, 30000);
+            };
+
+            window.setTimeout(refreshAfterDateChange, 30000);
+        })();
+    </script>
 </x-app-layout>
