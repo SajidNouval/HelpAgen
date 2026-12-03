@@ -102,4 +102,20 @@ class Task extends Model
     {
         return $this->hasMany(WorkLog::class);
     }
+
+    public function activityLogs(): HasMany
+    {
+        return $this->hasMany(TaskActivityLog::class)->orderBy('happened_at')->orderBy('id');
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            self::STATUS_PENDING => $this->staff_id ? 'Diterima Staff' : 'Menunggu Admin',
+            self::STATUS_IN_PROGRESS => 'Sedang dikerjakan',
+            self::STATUS_IN_REVIEW => 'Sedang Diperiksa',
+            self::STATUS_COMPLETED => 'Selesai',
+            default => 'Status tidak diketahui',
+        };
+    }
 }

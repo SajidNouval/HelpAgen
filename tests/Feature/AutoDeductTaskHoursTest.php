@@ -28,6 +28,11 @@ class AutoDeductTaskHoursTest extends TestCase
         $this->assertSame('8.00', Task::query()->findOrFail($taskId)->remaining_hours);
         $this->assertSame('8.00', WorkLog::query()->where('task_id', $taskId)->value('hours_spent'));
         $this->assertSame('Auto-deduct jam kerja efektif harian', WorkLog::query()->where('task_id', $taskId)->value('notes'));
+        $this->assertDatabaseHas('task_activity_logs', [
+            'task_id' => $taskId,
+            'type' => 'auto_progress',
+            'message' => 'Sistem mencatat progres otomatis sebesar 8.00 jam.',
+        ]);
     }
 
     public function test_it_carries_unused_daily_capacity_into_the_next_task_and_sends_the_first_for_review(): void
@@ -72,6 +77,7 @@ class AutoDeductTaskHoursTest extends TestCase
         $this->assertSame(Task::STATUS_IN_REVIEW, $task->status);
         $this->assertSame('0.00', $task->remaining_hours);
         $this->assertSame('active', $project->fresh()->status);
+        $this->assertDatabaseHas('task_activity_logs', ['task_id' => $taskId, 'type' => 'review_requested']);
     }
 
     public function test_it_does_not_duplicate_automatic_deduction_for_a_staff_member_on_the_same_date(): void

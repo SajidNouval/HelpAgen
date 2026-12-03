@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkLog;
+use App\Services\TaskActivityLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ class AutoDeductTaskHours extends Command
 
     protected $description = 'Kurangi otomatis jam tugas staff pada hari kerja efektif';
 
-    public function handle(): int
+    public function handle(TaskActivityLogger $activityLogger): int
     {
         $timezone = config('app.timezone', 'Asia/Jakarta');
         $today = CarbonImmutable::now($timezone)->startOfDay();
@@ -41,7 +42,7 @@ class AutoDeductTaskHours extends Command
         $reviewTasks = 0;
 
         foreach ($staffIds as $staffId) {
-            [$deducted, $reviewed] = DB::transaction(function () use ($staffId, $today): array {
+            [$deducted, $reviewed] = DB::transaction(function () use ($staffId, $today, $activityLogger): array {
                 $staff = User::query()->lockForUpdate()->find($staffId);
                 if (! $staff) {
                     return [0.0, 0];
@@ -74,6 +75,7 @@ class AutoDeductTaskHours extends Command
 
                     if ($remaining <= 0) {
                         $task->update(['remaining_hours' => 0, 'status' => Task::STATUS_IN_REVIEW]);
+                        $activityLogger->record($task, null, 'review_requested', 'Sisa jam mencapai nol; tugas diajukan otomatis untuk peninjauan.');
                         $reviewed++;
 
                         continue;
@@ -98,6 +100,15 @@ class AutoDeductTaskHours extends Command
                         'hours_spent' => $hoursSpent,
                         'notes' => self::AUTO_LOG_NOTE,
                     ]);
+                    $activityLogger->record(
+                        $task,
+                        null,
+                        'auto_progress',
+                        sprintf('Sistem mencatat progres otomatis sebesar %.2f jam.', $hoursSpent),
+                    );
+                    if ($task->status === Task::STATUS_IN_REVIEW) {
+                        $activityLogger->record($task, null, 'review_requested', 'Sisa jam mencapai nol; tugas diajukan otomatis untuk peninjauan.');
+                    }
 
                     $capacity -= $hoursSpent;
                     $deducted += $hoursSpent;

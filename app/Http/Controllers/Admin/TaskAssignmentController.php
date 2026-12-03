@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\TaskActivityLogger;
 use App\Services\WorkHourCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -59,7 +60,7 @@ class TaskAssignmentController extends Controller
         ]);
     }
 
-    public function assign(Request $request, Task $task): RedirectResponse
+    public function assign(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse
     {
         $validated = $request->validate([
             'staff_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query
@@ -73,7 +74,7 @@ class TaskAssignmentController extends Controller
             'classification.in' => 'Klasifikasi harus Minor atau Major.',
         ]);
 
-        DB::transaction(function () use ($task, $validated): void {
+        DB::transaction(function () use ($task, $validated, $request, $activityLogger): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_if($lockedTask->staff_id !== null || $lockedTask->status !== Task::STATUS_PENDING, 409, 'Tugas ini sudah ditangani.');
 
@@ -84,6 +85,12 @@ class TaskAssignmentController extends Controller
             $lockedTask->staff_id = $staff->id;
             $lockedTask->save();
             DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
+            $activityLogger->record(
+                $lockedTask,
+                $request->user(),
+                'admin_assigned',
+                'Tugas ditugaskan Admin kepada '.$staff->name.'.',
+            );
         });
 
         return back()->with('success', 'Tugas berhasil diberikan kepada staff dengan estimasi tanggal selesai.');

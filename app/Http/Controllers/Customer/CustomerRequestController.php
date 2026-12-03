@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Project;
 use App\Models\Task;
+use App\Services\TaskActivityLogger;
+use App\Services\WorkHourCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,25 +16,51 @@ use Illuminate\View\View;
 
 class CustomerRequestController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, WorkHourCalculator $calculator): View
     {
         $customer = $request->user();
+        $tasks = Task::query()
+            ->whereHas('project', fn ($query) => $query->where('customer_id', $customer->id))
+            ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
+            ->latest()
+            ->get();
+        $categories = Category::query()->orderBy('name')->get();
+        $presentEstimate = static function (array $estimate): array {
+            $minHours = (float) $estimate['min_hours'];
+            $maxHours = (float) $estimate['max_hours'];
+            $minDate = $estimate['min_end_date']?->format('d/m/Y');
+            $maxDate = $estimate['max_end_date']?->format('d/m/Y');
+
+            return [
+                'hours' => number_format($minHours, 0, ',', '.')
+                    .($maxHours > $minHours ? '–'.number_format($maxHours, 0, ',', '.') : '')
+                    .' jam',
+                'dates' => $minDate
+                    ? $minDate.($maxDate && $maxDate !== $minDate ? ' – '.$maxDate : '')
+                    : 'Belum ada staff yang sesuai kategori ini',
+                'staff_count' => $estimate['staff_count'],
+            ];
+        };
+        $categoryEstimates = $categories->mapWithKeys(fn (Category $category) => [
+            $category->id => [
+                'minor' => $presentEstimate($calculator->previewCategoryEstimate($category, 'minor')),
+                'major' => $presentEstimate($calculator->previewCategoryEstimate($category, 'major')),
+            ],
+        ]);
 
         return view('customer.requests', [
-            'categories' => Category::query()->orderBy('name')->get(),
+            'categories' => $categories,
+            'categoryEstimates' => $categoryEstimates,
             'projects' => $customer->customerProjects()
                 ->where('status', 'completed')
                 ->orderBy('title')
                 ->get(),
-            'tasks' => Task::query()
-                ->whereHas('project', fn ($query) => $query->where('customer_id', $customer->id))
-                ->with(['project', 'category', 'staff'])
-                ->latest()
-                ->get(),
+            'tasks' => $tasks,
+            'estimates' => $tasks->mapWithKeys(fn (Task $task) => [$task->id => $calculator->customerEstimate($task)]),
         ]);
     }
 
-    public function storeNewProgram(Request $request): RedirectResponse
+    public function storeNewProgram(Request $request, TaskActivityLogger $activityLogger): RedirectResponse
     {
         $validated = $request->validate([
             'category_id' => ['required', 'exists:categories,id'],
@@ -48,7 +76,7 @@ class CustomerRequestController extends Controller
             'classification.in' => 'Klasifikasi harus Minor atau Major.',
         ]);
 
-        DB::transaction(function () use ($request, $validated): void {
+        DB::transaction(function () use ($request, $validated, $activityLogger): void {
             $hours = $validated['classification'] === 'minor' ? 80 : 240;
             $project = Project::create([
                 'customer_id' => $request->user()->id,
@@ -58,7 +86,7 @@ class CustomerRequestController extends Controller
                 'status' => 'active',
             ]);
 
-            $project->tasks()->create([
+            $task = $project->tasks()->create([
                 'category_id' => $validated['category_id'],
                 'type' => 'new_program',
                 'classification' => $validated['classification'],
@@ -68,12 +96,14 @@ class CustomerRequestController extends Controller
                 'remaining_hours' => $hours,
                 'status' => Task::STATUS_PENDING,
             ]);
+
+            $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan proyek dibuat oleh customer.');
         });
 
         return back()->with('success', 'Pengajuan proyek baru berhasil dikirim dan menunggu peninjauan admin.');
     }
 
-    public function storeModification(Request $request): RedirectResponse
+    public function storeModification(Request $request, TaskActivityLogger $activityLogger): RedirectResponse
     {
         $customerId = $request->user()->id;
         $validated = $request->validate([
@@ -95,7 +125,7 @@ class CustomerRequestController extends Controller
             'classification.in' => 'Klasifikasi harus Minor atau Major.',
         ]);
 
-        DB::transaction(function () use ($validated, $customerId): void {
+        DB::transaction(function () use ($validated, $customerId, $request, $activityLogger): void {
             $project = Project::query()
                 ->where('customer_id', $customerId)
                 ->where('status', 'completed')
@@ -104,7 +134,7 @@ class CustomerRequestController extends Controller
             $hours = $validated['classification'] === 'minor' ? 80 : 240;
 
             $project->update(['status' => 'active']);
-            $project->tasks()->create([
+            $task = $project->tasks()->create([
                 'category_id' => $project->category_id,
                 'type' => 'modification',
                 'classification' => $validated['classification'],
@@ -114,6 +144,8 @@ class CustomerRequestController extends Controller
                 'remaining_hours' => $hours,
                 'status' => Task::STATUS_PENDING,
             ]);
+
+            $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan modifikasi dibuat oleh customer.');
         });
 
         return back()->with('success', 'Pengajuan modifikasi berhasil dikirim dan menunggu peninjauan admin.');

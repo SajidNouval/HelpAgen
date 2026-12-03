@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Holiday;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskActivityLog;
 use App\Models\User;
 use App\Services\WorkHourCalculator;
 use Carbon\CarbonImmutable;
@@ -37,6 +38,66 @@ class ServicePortalsTest extends TestCase
         $this->assertSame($project->id, $task->project_id);
         $this->assertSame('new_program', $task->type);
         $this->assertSame('80.00', $task->estimated_hours);
+    }
+
+    public function test_customer_sees_category_workload_range_until_staff_is_assigned(): void
+    {
+        $category = Category::create(['name' => 'WiFi']);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $staffA = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $staffB = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $staffC = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+
+        $this->createTaskForStaff($customer, $category, $staffB, 'B minor', 'minor');
+        $this->createTaskForStaff($customer, $category, $staffC, 'C major', 'major');
+
+        $this->actingAs($customer)->post(route('customer.requests.new-program'), [
+            'category_id' => $category->id,
+            'title' => 'Permintaan baru',
+            'description' => 'Tugas WiFi baru.',
+            'classification' => 'minor',
+        ])->assertRedirect();
+
+        $newTask = Task::query()->where('title', 'Permintaan baru')->firstOrFail();
+        $this->actingAs($customer)
+            ->get(route('customer.dashboard'))
+            ->assertOk()
+            ->assertSee('80–320 jam');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->post(route('admin.tasks.assign', $newTask), [
+            'staff_id' => $staffC->id,
+            'classification' => 'minor',
+        ])->assertRedirect();
+
+        $this->actingAs($customer)
+            ->get(route('customer.dashboard'))
+            ->assertOk()
+            ->assertSee('320 jam');
+    }
+
+    private function createTaskForStaff(User $customer, Category $category, User $staff, string $title, string $classification): Task
+    {
+        $project = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $category->id,
+            'title' => $title,
+            'description' => null,
+            'status' => 'active',
+        ]);
+
+        return Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'staff_id' => $staff->id,
+            'type' => 'new_program',
+            'classification' => $classification,
+            'title' => $title,
+            'description' => null,
+            'estimated_hours' => $classification === 'minor' ? 80 : 240,
+            'remaining_hours' => $classification === 'minor' ? 80 : 240,
+            'status' => Task::STATUS_PENDING,
+        ]);
     }
 
     public function test_customer_cannot_submit_modification_for_another_customers_project(): void
@@ -105,6 +166,11 @@ class ServicePortalsTest extends TestCase
         $this->assertSame($eligibleStaff->id, $task->staff_id);
         $this->assertNotNull($task->start_date);
         $this->assertNotNull($task->estimated_end_date);
+        $this->assertDatabaseHas('task_activity_logs', [
+            'task_id' => $task->id,
+            'type' => 'admin_assigned',
+            'actor_id' => $admin->id,
+        ]);
     }
 
     public function test_staff_can_claim_a_matching_unassigned_task_only_once(): void
@@ -140,6 +206,11 @@ class ServicePortalsTest extends TestCase
         $this->assertSame($staffA->id, $task->fresh()->staff_id);
         $this->assertSame(Task::STATUS_PENDING, $task->fresh()->status);
         $this->assertDatabaseMissing('task_claims', ['task_id' => $task->id]);
+        $this->assertDatabaseHas('task_activity_logs', [
+            'task_id' => $task->id,
+            'type' => 'staff_accepted',
+            'actor_id' => $staffA->id,
+        ]);
         $this->assertSame(80.0, app(WorkHourCalculator::class)->calculateSchedule($staffA, 'minor')['queued_hours']);
 
         $this->actingAs($staffB)
@@ -328,6 +399,10 @@ class ServicePortalsTest extends TestCase
         $this->post(route('staff.tasks.complete', $task))->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame(Task::STATUS_COMPLETED, $task->fresh()->status);
         $this->assertSame('completed', $project->fresh()->status);
+        $this->assertSame(
+            ['review_requested', 'completed'],
+            $task->activityLogs()->pluck('type')->all(),
+        );
     }
 
     public function test_each_role_portal_and_admin_management_pages_render(): void
@@ -463,6 +538,62 @@ class ServicePortalsTest extends TestCase
         $task->save();
 
         $this->assertSame(Task::STATUS_IN_REVIEW, $task->fresh()->status);
+    }
+
+    public function test_staff_daily_log_appears_in_customer_tracking_modal_without_leaving_the_page(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:00:00', 'Asia/Jakarta'));
+        $category = Category::create(['name' => 'Jaringan']);
+        $staff = User::factory()->create(['role' => 'staff', 'category_id' => $category->id]);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $anotherCustomer = User::factory()->create(['role' => 'customer']);
+        $project = Project::create([
+            'customer_id' => $customer->id,
+            'category_id' => $category->id,
+            'title' => 'Jaringan kantor',
+            'description' => null,
+            'status' => 'active',
+        ]);
+        $task = Task::create([
+            'project_id' => $project->id,
+            'category_id' => $category->id,
+            'staff_id' => $staff->id,
+            'type' => 'new_program',
+            'classification' => 'minor',
+            'title' => 'Konfigurasi jaringan',
+            'description' => null,
+            'estimated_hours' => 80,
+            'remaining_hours' => 72,
+            'status' => Task::STATUS_IN_PROGRESS,
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('staff.tasks.show', $task))
+            ->assertOk()
+            ->assertSee('Tulis log harian');
+
+        $this->post(route('staff.tasks.activity-logs.store', $task), [
+            'happened_at' => '2026-12-03T14:35',
+            'message' => 'Progress jaringan hari ini.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $activity = TaskActivityLog::query()->where('task_id', $task->id)->firstOrFail();
+        $this->assertSame('daily_update', $activity->type);
+        $this->assertSame('03/12/2026 14:35', $activity->happened_at->timezone('Asia/Jakarta')->format('d/m/Y H:i'));
+
+        $this->actingAs($customer)
+            ->get(route('customer.dashboard'))
+            ->assertOk()
+            ->assertSee('Tracking')
+            ->assertSee('role="dialog"', false)
+            ->assertSee('Progress jaringan hari ini.')
+            ->assertSee('03/12/2026 14:35 WIB')
+            ->assertSee($staff->name);
+
+        $this->actingAs($anotherCustomer)
+            ->get(route('customer.dashboard'))
+            ->assertOk()
+            ->assertDontSee('Progress jaringan hari ini.');
     }
 
     public function test_monthly_effective_hours_excludes_weekends_and_recorded_holidays(): void
