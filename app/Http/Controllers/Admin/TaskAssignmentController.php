@@ -22,8 +22,9 @@ class TaskAssignmentController extends Controller
             ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get();
-        $tasks->where('status', Task::STATUS_COMPLETED)
+            ->paginate(15)
+            ->withQueryString();
+        $tasks->getCollection()->where('status', Task::STATUS_COMPLETED)
             ->each(fn (Task $task) => $task->setAttribute('actual_hours_display', $calculator->actualHoursForTask($task)));
 
         return view('admin.tasks.index', [

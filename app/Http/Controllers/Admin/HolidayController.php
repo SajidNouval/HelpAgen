@@ -26,15 +26,16 @@ class HolidayController extends Controller
         }
 
         $calendarMonth = CarbonImmutable::create($year, $month, 1, 0, 0, 0, $timezone);
-        $calendarStart = $calendarMonth->startOfWeek(CarbonImmutable::MONDAY);
-        $calendarEnd = $calendarMonth->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
+        // The admin calendar follows the Indonesian Sunday-to-Saturday week.
+        $calendarStart = $calendarMonth->startOfWeek(CarbonImmutable::SUNDAY);
+        $calendarEnd = $calendarMonth->endOfMonth()->endOfWeek(CarbonImmutable::SATURDAY);
         $calendarDays = [];
         for ($date = $calendarStart; $date->lte($calendarEnd); $date = $date->addDay()) {
             $calendarDays[] = $date;
         }
 
         return view('admin.holidays.index', [
-            'holidays' => Holiday::query()->orderBy('holiday_date')->get(),
+            'holidays' => Holiday::query()->orderBy('holiday_date')->paginate(15)->withQueryString(),
             'calendarMonth' => $calendarMonth,
             'calendarDays' => $calendarDays,
             'calendarHolidays' => Holiday::query()

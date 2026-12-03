@@ -15,7 +15,7 @@
         <section>
             <div class="mb-4 flex items-end justify-between gap-3">
                 <div><h2 class="text-xl font-bold text-gray-900">Semua Tugas</h2><p class="mt-1 text-sm text-gray-500">Semua kategori dan status, diurutkan dari pengajuan terbaru.</p></div>
-                <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $tasks->count() }} tugas</span>
+                <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $tasks->total() }} tugas</span>
             </div>
             <div class="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
                 <div class="overflow-x-auto"><table class="w-full min-w-[1150px] table-fixed divide-y divide-indigo-100 text-left text-sm">
@@ -51,6 +51,7 @@
                         @endforelse
                     </tbody>
                 </table></div>
+                <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $tasks->firstItem() ?? 0 }}–{{ $tasks->lastItem() ?? 0 }} dari {{ $tasks->total() }} tugas</p>{{ $tasks->links() }}</div>
             </div>
         </section>
             </main>

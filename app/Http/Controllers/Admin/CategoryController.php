@@ -12,7 +12,7 @@ class CategoryController extends Controller
 {
     public function index(): View
     {
-        return view('admin.categories.index', ['categories' => Category::query()->orderBy('name')->get()]);
+        return view('admin.categories.index', ['categories' => Category::query()->orderBy('name')->paginate(15)->withQueryString()]);
     }
 
     public function store(Request $request): RedirectResponse

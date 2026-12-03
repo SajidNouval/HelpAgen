@@ -16,7 +16,7 @@ class StaffController extends Controller
     public function index(): View
     {
         return view('admin.staff.index', [
-            'staff' => User::query()->where('role', 'staff')->with('category')->orderBy('name')->get(),
+            'staff' => User::query()->where('role', 'staff')->with('category')->orderBy('name')->paginate(15)->withQueryString(),
             'categories' => Category::query()->orderBy('name')->get(),
         ]);
     }

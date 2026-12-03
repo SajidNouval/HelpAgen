@@ -6,7 +6,7 @@
             <main x-data="{ addOpen: @js($errors->any() && old('_holiday_id') === null) }" x-on:keydown.escape.window="addOpen = false" class="min-w-0 space-y-6 lg:col-span-3">
                 <x-flash-messages />
 
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <section x-data="holidayCalendar(@js($calendarHolidays->mapWithKeys(fn ($holiday) => [$holiday->holiday_date->toDateString() => $holiday->description])))" data-year="{{ $calendarMonth->year }}" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                     <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:px-7">
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Kalender Hari Libur</p><h2 class="mt-1 text-2xl font-semibold capitalize text-slate-900">{{ $calendarMonth->locale('id')->translatedFormat('F Y') }}</h2></div>
                         <div class="flex items-center gap-2">
@@ -16,17 +16,21 @@
                         </div>
                     </header>
                     <div class="p-4 sm:p-6">
-                        <div class="grid grid-cols-7 border-l border-t border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-600"><span class="border-b border-r border-slate-200 py-3">Senin</span><span class="border-b border-r border-slate-200 py-3">Selasa</span><span class="border-b border-r border-slate-200 py-3">Rabu</span><span class="border-b border-r border-slate-200 py-3">Kamis</span><span class="border-b border-r border-slate-200 py-3">Jumat</span><span class="border-b border-r border-slate-200 py-3 text-slate-500">Sabtu</span><span class="border-b border-r border-slate-200 py-3 text-slate-500">Minggu</span></div>
+                        <div class="grid grid-cols-7 overflow-hidden rounded-t-xl border-l border-t border-slate-200 bg-slate-50 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs"><span class="border-b border-r border-slate-200 py-2.5 text-rose-600 sm:py-3">Minggu</span><span class="border-b border-r border-slate-200 py-2.5 sm:py-3">Senin</span><span class="border-b border-r border-slate-200 py-2.5 sm:py-3">Selasa</span><span class="border-b border-r border-slate-200 py-2.5 sm:py-3">Rabu</span><span class="border-b border-r border-slate-200 py-2.5 sm:py-3">Kamis</span><span class="border-b border-r border-slate-200 py-2.5 sm:py-3">Jumat</span><span class="border-b border-r border-slate-200 py-2.5 text-slate-500 sm:py-3">Sabtu</span></div>
                         <div class="grid grid-cols-7 border-l border-slate-200">
                             @foreach ($calendarDays as $day)
                                 @php($calendarHoliday = $calendarHolidays->get($day->toDateString()))
-                                <div class="min-h-[82px] border-b border-r border-slate-200 p-1.5 sm:min-h-28 sm:p-2.5 {{ $day->month !== $calendarMonth->month ? 'bg-slate-50 text-slate-300' : ($calendarHoliday ? 'bg-rose-50' : ($day->isWeekend() ? 'bg-slate-50' : 'bg-white')) }}">
-                                    <div class="flex items-center justify-between"><span class="flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium {{ $calendarHoliday ? 'bg-rose-600 font-semibold text-white' : ($day->isToday() ? 'bg-indigo-600 font-semibold text-white' : ($day->month === $calendarMonth->month ? 'text-slate-700' : 'text-slate-300')) }}">{{ $day->day }}</span>@if ($calendarHoliday)<span class="hidden text-[10px] font-semibold uppercase tracking-wide text-rose-700 sm:inline">Libur</span>@endif</div>
-                                    @if ($calendarHoliday)<p title="{{ $calendarHoliday->description }}" class="mt-2 line-clamp-2 break-words text-[10px] leading-4 text-rose-700 sm:text-xs">{{ $calendarHoliday->description }}</p>@endif
-                                </div>
+                                @php($dateKey = $day->toDateString())
+                                <button type="button" x-on:click="selectDate('{{ $dateKey }}')" x-bind:title="holidayName('{{ $dateKey }}') || '{{ $day->locale('id')->translatedFormat('l, d F Y') }}'" class="group min-h-[76px] min-w-0 border-b border-r border-slate-200 p-1.5 text-left transition hover:bg-indigo-50 focus:z-10 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500 sm:min-h-28 sm:p-2.5 {{ $day->month !== $calendarMonth->month ? 'bg-slate-50' : ($calendarHoliday ? 'bg-rose-50/70' : ($day->isWeekend() ? 'bg-slate-50/70' : 'bg-white')) }}">
+                                    <div class="flex items-center justify-between gap-1"><span x-bind:class="holidayName('{{ $dateKey }}') && {{ $day->isToday() ? 'false' : 'true' }} ? 'text-rose-600' : ''" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $day->isToday() ? 'bg-indigo-600 text-white shadow-sm' : (($calendarHoliday || $day->isSunday()) && $day->month === $calendarMonth->month ? 'text-rose-600' : ($day->month === $calendarMonth->month ? 'text-slate-700' : 'text-slate-300')) }}">{{ $day->day }}</span>
+                                        @if ($calendarHoliday)<span class="hidden rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-rose-700 sm:inline">Libur</span>@elseif ($day->isSunday())<span class="sr-only">Minggu</span>@endif
+                                    </div>
+                                    <span x-show="holidayName('{{ $dateKey }}')" x-cloak x-text="holidayName('{{ $dateKey }}')" class="mt-1.5 block max-h-9 overflow-hidden break-words rounded-md bg-rose-100 px-1.5 py-1 text-left text-[9px] font-medium leading-3 text-rose-700 sm:mt-2 sm:max-h-10 sm:text-[11px] sm:leading-4"></span>
+                                    <span x-show="selectedDate === '{{ $dateKey }}' && !holidayName('{{ $dateKey }}')" x-cloak class="mt-1 block text-[9px] text-slate-500 sm:text-[11px]">Tidak ada hari libur</span>
+                                </button>
                             @endforeach
                         </div>
-                        <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500"><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-rose-600"></span>Hari libur</span><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>Akhir pekan</span><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-indigo-600"></span>Hari ini</span></div>
+                        <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500"><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-rose-600"></span>Hari libur / Minggu</span><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>Akhir pekan</span><span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-indigo-600"></span>Hari ini</span><span class="text-[11px]">Arahkan kursor atau ketuk tanggal untuk melihat detail.</span></div>
                     </div>
                 </section>
 
@@ -60,6 +64,7 @@
                                 @endforelse
                             </tbody>
                         </table></div>
+                        <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $holidays->firstItem() ?? 0 }}–{{ $holidays->lastItem() ?? 0 }} dari {{ $holidays->total() }} hari libur</p>{{ $holidays->links() }}</div>
                     </div>
                 </section>
 
