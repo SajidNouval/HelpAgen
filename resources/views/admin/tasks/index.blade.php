@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div>
             <p class="text-sm font-medium text-indigo-600">Portal Admin</p>
-            <h1 class="mt-1 text-2xl font-bold text-slate-900">TASK</h1>
+            <h1 class="mt-1 text-2xl font-bold text-slate-900">Task</h1>
         </div>
     </x-slot>
 
@@ -57,10 +57,10 @@
     <script>
         function assignmentPreview(url, initialClassification) {
             return {
-                staffId: '', classification: initialClassification, startDate: '', endDate: '', message: 'Pilih Staff untuk melihat estimasi antrean.',
+                staffId: '', classification: initialClassification, startDate: '', endDate: '',
                 async loadPreview() {
                     this.startDate = ''; this.endDate = '';
-                    if (!this.staffId) { this.message = 'Pilih Staff untuk melihat estimasi antrean.'; return; }
+                    if (!this.staffId) { this.message = ; return; }
                     this.message = 'Menghitung jadwal...';
                     try {
                         const response = await fetch(`${url}?staff_id=${encodeURIComponent(this.staffId)}&classification=${encodeURIComponent(this.classification)}`, { headers: { Accept: 'application/json' } });
