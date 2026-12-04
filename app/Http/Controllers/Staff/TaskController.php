@@ -34,28 +34,72 @@ class TaskController extends Controller
         ]);
     }
 
-    public function tasks(Request $request, WorkHourCalculator $calculator): View
+    public function tasks(Request $request): View
     {
         $staff = $request->user();
         $categoryId = $staff->category_id;
+        $search = trim((string) $request->query('q', ''));
+        $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
         $incomingTasks = Task::query()
             ->where('category_id', $categoryId)
             ->where('status', Task::STATUS_PENDING)
             ->with(['project.customer', 'category', 'staff'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get();
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('tasks.title', 'like', '%'.$search.'%')
+                        ->orWhere('tasks.description', 'like', '%'.$search.'%')
+                        ->orWhereHas('project', fn ($project) => $project
+                            ->where('title', 'like', '%'.$search.'%')
+                            ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', '%'.$search.'%')))
+                        ->orWhereHas('category', fn ($category) => $category->where('name', 'like', '%'.$search.'%'));
+                });
+            })
+            ->when($sort === 'oldest', fn ($query) => $query->orderBy('created_at')->orderBy('id'), fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'))
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('staff.tasks.index', [
+            'incomingTasks' => $incomingTasks,
+            'staffTasks' => collect(),
+            'page' => 'tasks',
+            'filters' => ['search' => $search, 'sort' => $sort, 'status' => 'pending'],
+        ]);
+    }
+
+    public function progress(Request $request, WorkHourCalculator $calculator): View
+    {
+        $staff = $request->user();
+        $search = trim((string) $request->query('q', ''));
+        $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
+        $status = $request->query('status');
+        $statuses = [Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED];
         $staffTasks = Task::query()
             ->where('staff_id', $staff->id)
             ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
-            ->orderByDesc('updated_at')
-            ->orderByDesc('id')
-            ->get();
+            ->when(in_array($status, $statuses, true), fn ($query) => $query->where('status', $status))
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('tasks.title', 'like', '%'.$search.'%')
+                        ->orWhere('tasks.description', 'like', '%'.$search.'%')
+                        ->orWhereHas('project', fn ($project) => $project
+                            ->where('title', 'like', '%'.$search.'%')
+                            ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', '%'.$search.'%')))
+                        ->orWhereHas('category', fn ($category) => $category->where('name', 'like', '%'.$search.'%'));
+                });
+            })
+            ->when($sort === 'oldest', fn ($query) => $query->orderBy('updated_at')->orderBy('id'), fn ($query) => $query->orderByDesc('updated_at')->orderByDesc('id'))
+            ->paginate(15)
+            ->withQueryString();
 
-        $staffTasks->where('status', Task::STATUS_COMPLETED)
+        $staffTasks->getCollection()->where('status', Task::STATUS_COMPLETED)
             ->each(fn (Task $task) => $task->setAttribute('actual_hours_display', $calculator->actualHoursForTask($task)));
 
-        return view('staff.tasks.index', compact('incomingTasks', 'staffTasks'));
+        return view('staff.tasks.index', [
+            'incomingTasks' => collect(),
+            'staffTasks' => $staffTasks,
+            'page' => 'progress',
+            'filters' => compact('search', 'sort', 'status'),
+        ]);
     }
 
     public function accept(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse

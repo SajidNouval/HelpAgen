@@ -3,7 +3,7 @@
     <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8" x-data="{ newRequestOpen: @js($errors->any() && ! $errors->has('project_id') && old('project_id') === null), modificationOpen: @js($errors->has('project_id') || old('project_id') !== null) }" x-on:keydown.escape.window="newRequestOpen = false; modificationOpen = false">
         <x-flash-messages />
         <div class="grid items-start gap-6 lg:grid-cols-4">
-            <aside class="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
+            <aside class="border-b border-slate-200 pb-5 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6">
                 <h2 class="text-xs font-bold tracking-[0.16em] text-slate-400">MENU</h2>
                 <nav class="mt-4 flex flex-col items-start gap-4" aria-label="Menu pengajuan">
                     <button type="button" @click="newRequestOpen = true" class="text-left text-sm font-semibold uppercase tracking-wide text-slate-500 transition-colors hover:text-slate-950 focus:outline-none focus-visible:text-slate-950 focus-visible:underline">Ajukan Proyek Baru</button>
@@ -43,14 +43,10 @@
                 </section>
         <section class="min-w-0">
             <div class="mb-4 flex items-end justify-between"><div><p class="text-sm font-medium text-sky-600">Pemantauan</p><h2 class="text-xl font-bold text-slate-900">Riwayat pengajuan</h2></div><span class="rounded-full bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">{{ $tasks->total() }} tugas</span></div>
-            <form method="GET" action="{{ route('customer.dashboard') }}" class="mb-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
-                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_180px_180px_auto_auto] xl:items-end">
-                    <label class="text-xs font-semibold text-slate-600">Cari pengajuan<input type="search" name="q" value="{{ $filters['search'] }}" placeholder="Judul, deskripsi, kategori..." class="mt-1 w-full rounded-xl border-sky-200 text-sm focus:border-sky-500 focus:ring-sky-500"></label>
-                    <label class="text-xs font-semibold text-slate-600">Status<select name="status" class="mt-1 w-full rounded-xl border-sky-200 text-sm focus:border-sky-500 focus:ring-sky-500"><option value="">Semua status</option><option value="pending" @selected($filters['status'] === 'pending')>Menunggu / Pending</option><option value="in_progress" @selected($filters['status'] === 'in_progress')>Sedang dikerjakan</option><option value="in_review" @selected($filters['status'] === 'in_review')>Sedang diperiksa</option><option value="completed" @selected($filters['status'] === 'completed')>Selesai</option></select></label>
-                    <label class="text-xs font-semibold text-slate-600">Urutan<select name="sort" class="mt-1 w-full rounded-xl border-sky-200 text-sm focus:border-sky-500 focus:ring-sky-500"><option value="newest" @selected($filters['sort'] === 'newest')>Terbaru ke lama</option><option value="oldest" @selected($filters['sort'] === 'oldest')>Terlama ke terbaru</option></select></label>
-                    <button type="submit" class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700">Terapkan</button>
-                    <a href="{{ route('customer.dashboard') }}" class="rounded-xl border border-sky-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-600 hover:bg-sky-50">Reset</a>
-                </div>
+            <form method="GET" action="{{ route('customer.dashboard') }}" class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end" x-data="{ searchTimer: null }">
+                    <label class="w-full text-xs font-semibold text-slate-600 sm:w-64"><input type="search" name="q" value="{{ $filters['search'] }}" placeholder="Search" x-on:input="clearTimeout(searchTimer); searchTimer = setTimeout(() => $el.form.requestSubmit(), 400)" class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500"></label>
+                    <label class="w-full text-xs font-semibold text-slate-600 sm:w-44"><select name="sort" x-on:change="$el.form.requestSubmit()" class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500"><option value="newest" @selected($filters['sort'] === 'newest')>Terbaru ke lama</option><option value="oldest" @selected($filters['sort'] === 'oldest')>Terlama ke terbaru</option></select></label>
+                    <label class="w-full text-xs font-semibold text-slate-600 sm:w-44"><select name="status" x-on:change="$el.form.requestSubmit()" class="mt-1 w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-sky-500 focus:ring-sky-500"><option value="">Semua status</option><option value="pending" @selected($filters['status'] === 'pending')>Menunggu / Pending</option><option value="in_progress" @selected($filters['status'] === 'in_progress')>Sedang dikerjakan</option><option value="in_review" @selected($filters['status'] === 'in_review')>Sedang diperiksa</option><option value="completed" @selected($filters['status'] === 'completed')>Selesai</option></select></label>
             </form>
             <div class="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
                 <div class="w-full"><table class="w-full min-w-0 table-fixed divide-y divide-sky-100 text-left text-xs sm:text-sm">
@@ -62,7 +58,7 @@
                                 @php($estimate = $estimates[$task->id])
                                 <td class="break-words pl-5 pr-0 py-3 align-top text-[10px] text-gray-700 sm:pl-5 sm:pr-4 sm:py-4 sm:text-sm">
                                     @if ($task->status === 'completed')
-                                        <p class="font-semibold">Total pengerjaan: {{ number_format((float) ($task->actual_hours_display ?? $task->actual_hours ?? 0), 2, ',', '.') }} jam</p>
+                                        <p class="font-semibold">Durasi: {{ number_format((float) ($task->actual_hours_display ?? $task->actual_hours ?? 0), 2, ',', '.') }} jam</p>
                                     @elseif ($task->status === 'in_review')
                                         <p class="text-xl font-semibold text-violet-700" title="Waktu pemeriksaan tidak ditentukan">~</p>
                                         <p class="mt-1 text-xs text-violet-700">Menunggu pemeriksaan</p>
