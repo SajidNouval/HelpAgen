@@ -16,12 +16,27 @@ use Illuminate\View\View;
 
 class TaskAssignmentController extends Controller
 {
-    public function index(WorkHourCalculator $calculator): View
+    public function index(Request $request, WorkHourCalculator $calculator): View
     {
+        $search = trim((string) $request->query('q', ''));
+        $status = $request->query('status');
+        $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
+
         $tasks = Task::query()
             ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
+            ->when(in_array($status, [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED], true), fn ($query) => $query->where('status', $status))
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('tasks.title', 'like', '%'.$search.'%')
+                        ->orWhere('tasks.description', 'like', '%'.$search.'%')
+                        ->orWhereHas('project', fn ($project) => $project
+                            ->where('title', 'like', '%'.$search.'%')
+                            ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', '%'.$search.'%')))
+                        ->orWhereHas('category', fn ($category) => $category->where('name', 'like', '%'.$search.'%'))
+                        ->orWhereHas('staff', fn ($staff) => $staff->where('name', 'like', '%'.$search.'%'));
+                });
+            })
+            ->when($sort === 'oldest', fn ($query) => $query->orderBy('created_at')->orderBy('id'), fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'))
             ->paginate(15)
             ->withQueryString();
         $tasks->getCollection()->where('status', Task::STATUS_COMPLETED)
@@ -35,6 +50,7 @@ class TaskAssignmentController extends Controller
                 ->orderBy('name')
                 ->get()
                 ->groupBy('category_id'),
+            'filters' => compact('search', 'status', 'sort'),
         ]);
     }
 

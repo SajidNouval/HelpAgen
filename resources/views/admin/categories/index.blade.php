@@ -5,23 +5,26 @@
             @include('admin.partials.sidebar')
             <main x-data="{ addOpen: @js($errors->any() && old('_category_id') === null) }" x-on:keydown.escape.window="addOpen = false" class="min-w-0 lg:col-span-3">
                 <x-flash-messages />
-                <div class="mb-4 flex items-center justify-between gap-3">
-                    <div><h2 class="text-xl font-bold text-gray-900">Daftar Kategori</h2><p class="mt-1 text-sm text-gray-500">Kelola kategori layanan dan spesialisasi yang tersedia.</p></div>
-                    <button type="button" x-on:click="addOpen = true" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Kategori</button>
+                <div class="mb-4 flex items-center justify-between gap-3"><h2 class="text-xl font-bold text-slate-900">Daftar Kategori</h2><span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $categories->total() }} kategori</span></div>
+                <div class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end">
+                    <form method="GET" action="{{ route('admin.categories.index') }}" class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-end" x-data="{ searchTimer: null }">
+                        <label class="w-full sm:w-64"><input type="search" name="q" aria-label="Cari kategori" value="{{ $filters['search'] }}" placeholder="Nama atau deskripsi kategori..." x-on:input="clearTimeout(searchTimer); searchTimer = setTimeout(() => $el.form.requestSubmit(), 400)" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></label>
+                    </form>
+                    <button type="button" x-on:click="addOpen = true" class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Kategori</button>
                 </div>
 
                 <section class="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
-                    <div class="overflow-x-auto"><table class="w-full min-w-[700px] divide-y divide-indigo-100 text-left text-sm">
-                        <thead class="bg-indigo-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="w-56 px-5 py-3">Nama kategori</th><th class="px-5 py-3">Deskripsi</th><th class="w-36 px-5 py-3 text-right">Aksi</th></tr></thead>
+                    <table class="w-full min-w-0 table-fixed divide-y divide-indigo-100 text-left text-xs sm:text-sm">
+                        <thead class="bg-indigo-50 text-[9px] uppercase tracking-wide text-slate-500 sm:text-xs"><tr><th class="w-[27%] px-2 py-3 sm:px-4">Nama kategori</th><th class="w-[53%] px-1 py-3 sm:px-3">Deskripsi</th><th class="w-[20%] px-1 py-3 text-right sm:px-3">Aksi</th></tr></thead>
                         <tbody class="divide-y divide-indigo-50">
                             @forelse ($categories as $category)
                                 @php($editingThisCategory = (string) old('_category_id') === (string) $category->id)
                                 <tr x-data="{ editOpen: @js($errors->any() && $editingThisCategory), deleteOpen: false }" x-on:keydown.escape.window="editOpen = false; deleteOpen = false" class="hover:bg-indigo-50/50">
-                                    <td class="px-5 py-4 font-semibold text-slate-900">{{ $category->name }}</td>
-                                    <td class="px-5 py-4 text-slate-600">{{ $category->description ?: '-' }}</td>
-                                    <td class="px-5 py-4"><div class="flex justify-end gap-2 whitespace-nowrap">
-                                        <button type="button" x-on:click="editOpen = true" class="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Edit</button>
-                                        <button type="button" x-on:click="deleteOpen = true" class="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                    <td class="truncate px-2 py-3 font-semibold text-slate-900 sm:px-4 sm:py-4">{{ $category->name }}</td>
+                                    <td class="break-words px-1 py-3 text-[10px] text-slate-600 sm:px-3 sm:py-4 sm:text-sm">{{ $category->description ?: '-' }}</td>
+                                    <td class="px-1 py-3 sm:px-3"><div class="flex flex-wrap justify-end gap-1">
+                                        <button type="button" x-on:click="editOpen = true" class="rounded-lg border border-indigo-200 px-1.5 py-1.5 text-[9px] font-semibold text-indigo-700 hover:bg-indigo-50 sm:px-3 sm:py-2 sm:text-xs">Edit</button>
+                                        <button type="button" x-on:click="deleteOpen = true" class="rounded-lg border border-rose-200 px-1.5 py-1.5 text-[9px] font-semibold text-rose-700 hover:bg-rose-50 sm:px-3 sm:py-2 sm:text-xs">Hapus</button>
                                     </div>
 
                                     <div x-cloak x-show="editOpen" x-transition.opacity x-on:click.self="editOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-category-title-{{ $category->id }}">
@@ -41,10 +44,10 @@
                                     </div></td>
                                 </tr>
                             @empty
-                                <tr><td colspan="3" class="px-5 py-12 text-center text-slate-500">Belum ada kategori.</td></tr>
+                                <tr><td colspan="3" class="px-5 py-12 text-center text-slate-500">Belum ada kategori yang sesuai pencarian.</td></tr>
                             @endforelse
                         </tbody>
-                    </table></div>
+                    </table>
                     <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $categories->firstItem() ?? 0 }}–{{ $categories->lastItem() ?? 0 }} dari {{ $categories->total() }} kategori</p>{{ $categories->links() }}</div>
                 </section>
 

@@ -40,16 +40,23 @@
                 </section>
 
                 <section>
-                    <div class="mb-4 flex items-center justify-between gap-3"><div><h2 class="text-xl font-bold text-gray-900">Daftar Hari Libur</h2><p class="mt-1 text-sm text-gray-500">Data kalender yang tersimpan dan dapat dikelola di sini.</p></div><button type="button" x-on:click="addOpen = true" class="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Hari Libur</button></div>
+                    <div class="mb-4"><h2 class="text-xl font-bold text-slate-900">Daftar Hari Libur</h2></div>
+                    <div class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end">
+                        <form method="GET" action="{{ route('admin.holidays.index') }}" class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-end" x-data="{ searchTimer: null }">
+                            <label class="w-full sm:w-64"><input type="search" name="q" aria-label="Cari hari libur" value="{{ $filters['search'] }}" placeholder="Cari keterangan atau tanggal..." x-on:input="clearTimeout(searchTimer); searchTimer = setTimeout(() => $el.form.requestSubmit(), 400)" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></label>
+                            <label class="w-full sm:w-44"><select name="list_year" aria-label="Filter tahun" x-on:change="$el.form.requestSubmit()" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"><option value="">Semua tahun</option>@foreach ($holidayYears as $holidayYear)<option value="{{ $holidayYear }}" @selected((string) $filters['listYear'] === (string) $holidayYear)>{{ $holidayYear }}</option>@endforeach</select></label>
+                        </form>
+                        <button type="button" x-on:click="addOpen = true" class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Hari Libur</button>
+                    </div>
                     <div class="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
-                        <div class="overflow-x-auto"><table class="w-full min-w-[760px] divide-y divide-indigo-100 text-left text-sm">
-                            <thead class="bg-indigo-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="w-44 px-5 py-3">Tanggal</th><th class="px-5 py-3">Keterangan</th><th class="w-36 px-5 py-3 text-right">Aksi</th></tr></thead>
+                        <table class="w-full min-w-0 table-fixed divide-y divide-indigo-100 text-left text-xs sm:text-sm">
+                            <thead class="bg-indigo-50 text-[9px] uppercase tracking-wide text-slate-500 sm:text-xs"><tr><th class="w-[26%] px-2 py-3 sm:px-4">Tanggal</th><th class="w-[54%] px-1 py-3 sm:px-3">Keterangan</th><th class="w-[20%] px-1 py-3 text-right sm:px-3">Aksi</th></tr></thead>
                             <tbody class="divide-y divide-indigo-50">
                                 @forelse ($holidays as $holiday)
                                     @php($editingThisHoliday = (string) old('_holiday_id') === (string) $holiday->id)
                                     <tr x-data="{ editOpen: @js($errors->any() && $editingThisHoliday), deleteOpen: false }" x-on:keydown.escape.window="editOpen = false; deleteOpen = false" class="hover:bg-indigo-50/50">
-                                        <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">{{ $holiday->holiday_date->locale('id')->translatedFormat('d F Y') }}</td><td class="px-5 py-4 text-slate-600">{{ $holiday->description }}</td>
-                                        <td class="px-5 py-4"><div class="flex justify-end gap-2 whitespace-nowrap"><button type="button" x-on:click="editOpen = true" class="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Edit</button><button type="button" x-on:click="deleteOpen = true" class="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button></div>
+                                        <td class="break-words px-2 py-3 text-[10px] font-semibold text-slate-900 sm:px-4 sm:py-4 sm:text-sm">{{ $holiday->holiday_date->locale('id')->translatedFormat('d F Y') }}</td><td class="break-words px-1 py-3 text-[10px] text-slate-600 sm:px-3 sm:py-4 sm:text-sm">{{ $holiday->description }}</td>
+                                        <td class="px-1 py-3 sm:px-3"><div class="flex flex-wrap justify-end gap-1"><button type="button" x-on:click="editOpen = true" class="rounded-lg border border-indigo-200 px-1.5 py-1.5 text-[9px] font-semibold text-indigo-700 hover:bg-indigo-50 sm:px-3 sm:py-2 sm:text-xs">Edit</button><button type="button" x-on:click="deleteOpen = true" class="rounded-lg border border-rose-200 px-1.5 py-1.5 text-[9px] font-semibold text-rose-700 hover:bg-rose-50 sm:px-3 sm:py-2 sm:text-xs">Hapus</button></div>
 
                                             <div x-cloak x-show="editOpen" x-transition.opacity x-on:click.self="editOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-holiday-title-{{ $holiday->id }}">
                                                 <section x-show="editOpen" x-transition class="w-full max-w-xl rounded-2xl bg-white shadow-2xl"><header class="flex items-start justify-between gap-4 border-b border-indigo-100 p-5 sm:p-6"><div><p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Kalender Kerja</p><h2 id="edit-holiday-title-{{ $holiday->id }}" class="mt-1 text-lg font-bold text-slate-900">Edit Hari Libur</h2></div><button type="button" x-on:click="editOpen = false" aria-label="Tutup" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100">&#10005;</button></header>
@@ -63,7 +70,7 @@
                                     <tr><td colspan="3" class="px-5 py-12 text-center text-slate-500">Belum ada hari libur terdaftar.</td></tr>
                                 @endforelse
                             </tbody>
-                        </table></div>
+                        </table>
                         <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $holidays->firstItem() ?? 0 }}–{{ $holidays->lastItem() ?? 0 }} dari {{ $holidays->total() }} hari libur</p>{{ $holidays->links() }}</div>
                     </div>
                 </section>

@@ -13,9 +13,14 @@
         <x-flash-messages />
         <section>
             <div class="mb-4 flex items-end justify-between gap-3">
-                <h2 class="text-xl font-bold text-slate-900">Task Masuk</h2>
+                <h2 class="text-xl font-bold text-slate-900">Semua Tugas</h2>
                 <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $tasks->total() }} tugas</span>
             </div>
+            <form method="GET" action="{{ route('admin.tasks.index') }}" class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end" x-data="{ searchTimer: null }">
+                <label class="w-full text-xs font-semibold text-slate-600 sm:w-64"><input type="search" name="q" aria-label="Cari tugas" value="{{ $filters['search'] }}" placeholder="Judul, deskripsi, proyek, staff..." x-on:input="clearTimeout(searchTimer); searchTimer = setTimeout(() => $el.form.requestSubmit(), 400)" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></label>
+                <label class="w-full text-xs font-semibold text-slate-600 sm:w-44"><select name="sort" aria-label="Urutan" x-on:change="$el.form.requestSubmit()" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"><option value="newest" @selected($filters['sort'] === 'newest')>Terbaru ke lama</option><option value="oldest" @selected($filters['sort'] === 'oldest')>Terlama ke terbaru</option></select></label>
+                <label class="w-full text-xs font-semibold text-slate-600 sm:w-44"><select name="status" aria-label="Status" x-on:change="$el.form.requestSubmit()" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"><option value="" @selected(! $filters['status'])>Semua status</option><option value="pending" @selected($filters['status'] === 'pending')>Menunggu Staff</option><option value="in_progress" @selected($filters['status'] === 'in_progress')>Dikerjakan</option><option value="in_review" @selected($filters['status'] === 'in_review')>Sedang diperiksa</option><option value="completed" @selected($filters['status'] === 'completed')>Selesai</option></select></label>
+            </form>
             <div class="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
                 <table class="w-full min-w-0 table-fixed divide-y divide-indigo-100 text-left text-xs sm:text-sm">
                     <thead class="bg-indigo-50 text-[9px] uppercase tracking-wide text-slate-500 sm:text-xs"><tr><th class="w-[28%] px-2 py-3 sm:px-4">Tugas</th><th class="w-[14%] px-1 py-3 sm:px-3">Status</th><th class="w-[14%] px-1 py-3 sm:px-3">Staff</th><th class="w-[44%] px-1 py-3 text-right sm:px-3">Aksi</th></tr></thead>

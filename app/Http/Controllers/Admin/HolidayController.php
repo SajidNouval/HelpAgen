@@ -14,7 +14,7 @@ use Illuminate\View\View;
 
 class HolidayController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         $timezone = config('app.timezone', 'Asia/Jakarta');
         $now = CarbonImmutable::now($timezone);
@@ -34,8 +34,21 @@ class HolidayController extends Controller
             $calendarDays[] = $date;
         }
 
+        $search = trim((string) $request->query('q', ''));
+        $listYear = $request->query('list_year');
+        $listYear = is_numeric($listYear) && (int) $listYear >= 2000 && (int) $listYear <= 2200
+            ? (int) $listYear
+            : null;
+        $holidayQuery = Holiday::query()
+            ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                ->where('description', 'like', '%'.$search.'%')
+                ->orWhere('holiday_date', 'like', '%'.$search.'%')))
+            ->when($listYear !== null, fn ($query) => $query->whereYear('holiday_date', $listYear));
+
         return view('admin.holidays.index', [
-            'holidays' => Holiday::query()->orderBy('holiday_date')->paginate(15)->withQueryString(),
+            'holidays' => $holidayQuery->orderBy('holiday_date')->paginate(15)->withQueryString(),
+            'holidayYears' => Holiday::query()->selectRaw('YEAR(holiday_date) as year')->distinct()->orderBy('year')->pluck('year'),
+            'filters' => compact('search', 'listYear'),
             'calendarMonth' => $calendarMonth,
             'calendarDays' => $calendarDays,
             'calendarHolidays' => Holiday::query()

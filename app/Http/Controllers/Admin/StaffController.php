@@ -13,11 +13,24 @@ use Illuminate\View\View;
 
 class StaffController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $search = trim((string) $request->query('q', ''));
+        $categoryId = $request->query('category_id');
+
         return view('admin.staff.index', [
-            'staff' => User::query()->where('role', 'staff')->with('category')->orderBy('name')->paginate(15)->withQueryString(),
+            'staff' => User::query()
+                ->where('role', 'staff')
+                ->with('category')
+                ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                    ->where('name', 'like', '%'.$search.'%')
+                    ->orWhere('email', 'like', '%'.$search.'%')))
+                ->when($categoryId !== null && $categoryId !== '', fn ($query) => $query->where('category_id', $categoryId))
+                ->orderBy('name')
+                ->paginate(15)
+                ->withQueryString(),
             'categories' => Category::query()->orderBy('name')->get(),
+            'filters' => ['search' => $search, 'category_id' => $categoryId],
         ]);
     }
 

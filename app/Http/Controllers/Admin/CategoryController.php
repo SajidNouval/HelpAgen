@@ -10,9 +10,20 @@ use Illuminate\View\View;
 
 class CategoryController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('admin.categories.index', ['categories' => Category::query()->orderBy('name')->paginate(15)->withQueryString()]);
+        $search = trim((string) $request->query('q', ''));
+
+        return view('admin.categories.index', [
+            'categories' => Category::query()
+                ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                    ->where('name', 'like', '%'.$search.'%')
+                    ->orWhere('description', 'like', '%'.$search.'%')))
+                ->orderBy('name')
+                ->paginate(15)
+                ->withQueryString(),
+            'filters' => ['search' => $search],
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
