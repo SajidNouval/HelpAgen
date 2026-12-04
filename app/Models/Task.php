@@ -19,7 +19,7 @@ class Task extends Model
 
     protected $fillable = [
         'project_id', 'category_id', 'staff_id', 'type', 'classification', 'title', 'description',
-        'estimated_hours', 'actual_hours', 'remaining_hours', 'start_date', 'estimated_end_date', 'status',
+        'estimated_hours', 'actual_hours', 'remaining_hours', 'start_date', 'estimated_end_date', 'status', 'submission_token',
     ];
 
     protected function casts(): array

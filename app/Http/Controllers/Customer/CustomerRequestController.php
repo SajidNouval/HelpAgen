@@ -8,9 +8,12 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Services\TaskActivityLogger;
 use App\Services\WorkHourCalculator;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -78,12 +81,15 @@ class CustomerRequestController extends Controller
             'tasks' => $tasks,
             'estimates' => $tasks->getCollection()->mapWithKeys(fn (Task $task) => [$task->id => $calculator->customerEstimate($task)]),
             'filters' => compact('status', 'sort', 'search'),
+            'newProgramSubmissionToken' => old('_submission_token_new', (string) Str::uuid()),
+            'modificationSubmissionToken' => old('_submission_token_modification', (string) Str::uuid()),
         ]);
     }
 
     public function storeNewProgram(Request $request, TaskActivityLogger $activityLogger): RedirectResponse
     {
         $validated = $request->validate([
+            '_submission_token_new' => ['required', 'uuid'],
             'category_id' => ['required', 'exists:categories,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:10000'],
@@ -97,7 +103,13 @@ class CustomerRequestController extends Controller
             'classification.in' => 'Klasifikasi harus Minor atau Major.',
         ]);
 
-        DB::transaction(function () use ($request, $validated, $activityLogger): void {
+        $submissionToken = $validated['_submission_token_new'];
+        if (Task::query()->where('submission_token', $submissionToken)->exists()) {
+            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
+        }
+
+        try {
+            DB::transaction(function () use ($request, $validated, $activityLogger, $submissionToken): void {
             $hours = $validated['classification'] === 'minor' ? 80 : 240;
             $project = Project::create([
                 'customer_id' => $request->user()->id,
@@ -116,10 +128,18 @@ class CustomerRequestController extends Controller
                 'estimated_hours' => $hours,
                 'remaining_hours' => $hours,
                 'status' => Task::STATUS_PENDING,
+                'submission_token' => $submissionToken,
             ]);
 
             $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan proyek dibuat oleh customer.');
-        });
+            });
+        } catch (QueryException|ModelNotFoundException $exception) {
+            if (! Task::query()->where('submission_token', $submissionToken)->exists()) {
+                throw $exception;
+            }
+
+            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
+        }
 
         return back()->with('success', 'Pengajuan proyek baru berhasil dikirim dan menunggu peninjauan admin.');
     }
@@ -128,6 +148,7 @@ class CustomerRequestController extends Controller
     {
         $customerId = $request->user()->id;
         $validated = $request->validate([
+            '_submission_token_modification' => ['required', 'uuid'],
             'project_id' => [
                 'required',
                 Rule::exists('projects', 'id')
@@ -146,7 +167,13 @@ class CustomerRequestController extends Controller
             'classification.in' => 'Klasifikasi harus Minor atau Major.',
         ]);
 
-        DB::transaction(function () use ($validated, $customerId, $request, $activityLogger): void {
+        $submissionToken = $validated['_submission_token_modification'];
+        if (Task::query()->where('submission_token', $submissionToken)->exists()) {
+            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
+        }
+
+        try {
+            DB::transaction(function () use ($validated, $customerId, $request, $activityLogger, $submissionToken): void {
             $project = Project::query()
                 ->where('customer_id', $customerId)
                 ->where('status', 'completed')
@@ -164,10 +191,18 @@ class CustomerRequestController extends Controller
                 'estimated_hours' => $hours,
                 'remaining_hours' => $hours,
                 'status' => Task::STATUS_PENDING,
+                'submission_token' => $submissionToken,
             ]);
 
             $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan modifikasi dibuat oleh customer.');
-        });
+            });
+        } catch (QueryException|ModelNotFoundException $exception) {
+            if (! Task::query()->where('submission_token', $submissionToken)->exists()) {
+                throw $exception;
+            }
+
+            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
+        }
 
         return back()->with('success', 'Pengajuan modifikasi berhasil dikirim dan menunggu peninjauan admin.');
     }
