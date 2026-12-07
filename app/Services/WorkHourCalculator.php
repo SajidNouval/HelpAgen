@@ -9,6 +9,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use InvalidArgumentException;
+use Illuminate\Support\Facades\DB;
 
 class WorkHourCalculator
 {
@@ -37,6 +38,7 @@ class WorkHourCalculator
         ?CarbonInterface $fromDate = null,
         ?int $excludeTaskId = null,
     ): array {
+        // One staff member has one shared queue, even when their tasks span several categories.
         $queue = $staff->assignedTasks()
             ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS]);
 
@@ -98,7 +100,8 @@ class WorkHourCalculator
 
         $staffMembers = User::query()
             ->where('role', 'staff')
-            ->where('category_id', $task->category_id)
+            ->whereHas('categories', fn ($query) => $query->where('categories.id', $task->category_id))
+            ->with('categories')
             ->get();
 
         if ($staffMembers->isEmpty()) {
@@ -111,46 +114,35 @@ class WorkHourCalculator
             ];
         }
 
-        $pendingUnassignedHours = (float) Task::query()
-            ->where('category_id', $task->category_id)
-            ->whereNull('staff_id')
-            ->where('status', Task::STATUS_PENDING)
-            ->where(function ($query) use ($task): void {
-                $query->where('created_at', '<', $task->created_at)
-                    ->orWhere(function ($sameTimestamp) use ($task): void {
-                        $sameTimestamp->where('created_at', $task->created_at)
-                            ->where('id', '<=', $task->id);
-                    });
-            })
-            ->sum('remaining_hours');
-
-        $estimates = $staffMembers->map(function (User $staff) use ($task, $taskHours, $pendingUnassignedHours): array {
+        $now = CarbonImmutable::now(config('app.timezone'));
+        $holidays = Holiday::query()->pluck('holiday_date')->all();
+        $estimates = $staffMembers->map(function (User $staff) use ($task, $taskHours, $now, $holidays): array {
             $schedule = $this->calculateSchedule($staff, $task->classification);
+            $unassigned = $this->unassignedQueueForStaff($staff, $task);
+            $dailyHours = (float) ($staff->daily_effective_hours ?: 8);
+            $minimumQueue = $schedule['queued_hours'] + $unassigned['forced_hours'];
+            $maximumQueue = $schedule['queued_hours'] + $unassigned['total_hours'];
+            $minimumSchedule = $unassigned['forced_hours'] > 0
+                ? $this->calculate($task->classification, $dailyHours, $minimumQueue, $now, $holidays)
+                : $schedule;
+            $maximumSchedule = $this->calculate($task->classification, $dailyHours, $maximumQueue, $now, $holidays);
 
             return [
-                'minimum_hours' => $schedule['queued_hours'] + $taskHours,
-                'maximum_hours' => $schedule['queued_hours'] + $pendingUnassignedHours,
-                'end_date' => $schedule['estimated_end_date'],
-                'daily_hours' => (float) ($staff->daily_effective_hours ?: 8),
-                'queued_hours' => $schedule['queued_hours'],
+                'minimum_hours' => $minimumQueue + $taskHours,
+                'maximum_hours' => $maximumQueue + $taskHours,
+                'minimum_end_date' => $minimumSchedule['estimated_end_date'],
+                'maximum_end_date' => $maximumSchedule['estimated_end_date'],
             ];
         });
 
         $minimumEstimate = $estimates->sortBy('minimum_hours')->first();
         $maximumEstimate = $estimates->sortBy('maximum_hours')->last();
-        $maximumSchedule = $this->calculate(
-            classification: $task->classification,
-            dailyEffectiveHours: $maximumEstimate['daily_hours'],
-            queuedHours: $maximumEstimate['queued_hours'] + max(0, $pendingUnassignedHours - $taskHours),
-            fromDate: CarbonImmutable::now(config('app.timezone')),
-            holidays: Holiday::query()->pluck('holiday_date')->all(),
-        );
 
         return [
             'min_hours' => (float) $minimumEstimate['minimum_hours'],
             'max_hours' => (float) $maximumEstimate['maximum_hours'],
-            'min_end_date' => $minimumEstimate['end_date'],
-            'max_end_date' => $maximumSchedule['estimated_end_date'],
+            'min_end_date' => $minimumEstimate['minimum_end_date'],
+            'max_end_date' => $maximumEstimate['maximum_end_date'],
             'staff_count' => $staffMembers->count(),
         ];
     }
@@ -165,7 +157,8 @@ class WorkHourCalculator
         $taskHours = $this->hoursForClassification($classification);
         $staffMembers = User::query()
             ->where('role', 'staff')
-            ->where('category_id', $category->id)
+            ->whereHas('categories', fn ($query) => $query->where('categories.id', $category->id))
+            ->with('categories')
             ->get();
 
         if ($staffMembers->isEmpty()) {
@@ -178,38 +171,82 @@ class WorkHourCalculator
             ];
         }
 
-        $pendingUnassignedHours = (float) Task::query()
-            ->where('category_id', $category->id)
-            ->whereNull('staff_id')
-            ->where('status', Task::STATUS_PENDING)
-            ->sum('remaining_hours');
-
-        $estimates = $staffMembers->map(function (User $staff) use ($classification): array {
+        $now = CarbonImmutable::now(config('app.timezone'));
+        $holidays = Holiday::query()->pluck('holiday_date')->all();
+        $estimates = $staffMembers->map(function (User $staff) use ($classification, $taskHours, $now, $holidays): array {
             $schedule = $this->calculateSchedule($staff, $classification);
+            $unassigned = $this->unassignedQueueForStaff($staff);
+            $dailyHours = (float) ($staff->daily_effective_hours ?: 8);
+            $minimumQueue = $schedule['queued_hours'] + $unassigned['forced_hours'];
+            $maximumQueue = $schedule['queued_hours'] + $unassigned['total_hours'];
+            $minimumSchedule = $unassigned['forced_hours'] > 0
+                ? $this->calculate($classification, $dailyHours, $minimumQueue, $now, $holidays)
+                : $schedule;
+            $maximumSchedule = $this->calculate($classification, $dailyHours, $maximumQueue, $now, $holidays);
 
             return [
-                'queued_hours' => $schedule['queued_hours'],
-                'schedule' => $schedule,
-                'daily_hours' => (float) ($staff->daily_effective_hours ?: 8),
+                'minimum_hours' => $minimumQueue + $taskHours,
+                'maximum_hours' => $maximumQueue + $taskHours,
+                'minimum_end_date' => $minimumSchedule['estimated_end_date'],
+                'maximum_end_date' => $maximumSchedule['estimated_end_date'],
             ];
         });
 
-        $minimumEstimate = $estimates->sortBy('queued_hours')->first();
-        $maximumEstimate = $estimates->sortBy('queued_hours')->last();
-        $maximumSchedule = $this->calculate(
-            classification: $classification,
-            dailyEffectiveHours: $maximumEstimate['daily_hours'],
-            queuedHours: $maximumEstimate['queued_hours'] + $pendingUnassignedHours,
-            fromDate: CarbonImmutable::now(config('app.timezone')),
-            holidays: Holiday::query()->pluck('holiday_date')->all(),
-        );
+        $minimumEstimate = $estimates->sortBy('minimum_hours')->first();
+        $maximumEstimate = $estimates->sortBy('maximum_hours')->last();
 
         return [
-            'min_hours' => (float) $minimumEstimate['queued_hours'] + $taskHours,
-            'max_hours' => (float) $maximumEstimate['queued_hours'] + $pendingUnassignedHours + $taskHours,
-            'min_end_date' => $minimumEstimate['schedule']['estimated_end_date'],
-            'max_end_date' => $maximumSchedule['estimated_end_date'],
+            'min_hours' => (float) $minimumEstimate['minimum_hours'],
+            'max_hours' => (float) $maximumEstimate['maximum_hours'],
+            'min_end_date' => $minimumEstimate['minimum_end_date'],
+            'max_end_date' => $maximumEstimate['maximum_end_date'],
             'staff_count' => $staffMembers->count(),
+        ];
+    }
+
+    /**
+     * Pending unassigned work that could share this staff member's single cross-category queue.
+     * Work in a category with only this one eligible staff member is unavoidable; all other work
+     * contributes to the upper estimate because it may be assigned to this staff member.
+     *
+     * @return array{total_hours: float, forced_hours: float}
+     */
+    private function unassignedQueueForStaff(User $staff, ?Task $beforeTask = null): array
+    {
+        $categoryIds = $staff->categories->modelKeys();
+        if ($categoryIds === []) {
+            return ['total_hours' => 0.0, 'forced_hours' => 0.0];
+        }
+
+        $query = Task::query()
+            ->whereIn('category_id', $categoryIds)
+            ->whereNull('staff_id')
+            ->where('status', Task::STATUS_PENDING);
+
+        if ($beforeTask !== null) {
+            $query->where(function ($query) use ($beforeTask): void {
+                $query->where('created_at', '<', $beforeTask->created_at)
+                    ->orWhere(function ($sameTimestamp) use ($beforeTask): void {
+                        $sameTimestamp->where('created_at', $beforeTask->created_at)
+                            ->where('id', '<', $beforeTask->id);
+                    });
+            });
+        }
+
+        $pendingTasks = $query->get(['category_id', 'remaining_hours']);
+        $staffCounts = DB::table('category_user')
+            ->join('users', 'users.id', '=', 'category_user.user_id')
+            ->where('users.role', 'staff')
+            ->whereIn('category_user.category_id', $categoryIds)
+            ->groupBy('category_user.category_id')
+            ->selectRaw('category_user.category_id, COUNT(DISTINCT category_user.user_id) as staff_count')
+            ->pluck('staff_count', 'category_id');
+
+        return [
+            'total_hours' => (float) $pendingTasks->sum(fn (Task $task) => (float) $task->remaining_hours),
+            'forced_hours' => (float) $pendingTasks
+                ->filter(fn (Task $task) => (int) $staffCounts->get($task->category_id, 0) === 1)
+                ->sum(fn (Task $task) => (float) $task->remaining_hours),
         ];
     }
 

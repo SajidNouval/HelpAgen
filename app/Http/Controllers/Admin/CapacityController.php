@@ -16,7 +16,7 @@ class CapacityController extends Controller
         $monthlyHours = $calculator->getMonthlyEffectiveHours($now->month, $now->year);
 
         return view('admin.capacity.index', [
-            'staff' => User::query()->where('role', 'staff')->with('category')->orderBy('name')->get(),
+            'staff' => User::query()->where('role', 'staff')->with('categories')->orderBy('name')->get(),
             'monthLabel' => $now->locale('id')->translatedFormat('F Y'),
             'workingDays' => (int) ($monthlyHours / 8),
             'monthlyHours' => $monthlyHours,

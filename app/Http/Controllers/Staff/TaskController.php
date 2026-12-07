@@ -18,14 +18,14 @@ class TaskController extends Controller
     public function index(Request $request): View
     {
         $staff = $request->user();
-        $categoryId = $staff->category_id;
+        $categoryIds = $staff->categories()->pluck('categories.id');
         $activeQueue = Task::query()
             ->where('staff_id', $staff->id)
             ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS]);
 
         return view('staff.dashboard', [
             'stats' => [
-                'available' => Task::query()->where('category_id', $categoryId)->whereNull('staff_id')->where('status', Task::STATUS_PENDING)->count(),
+                'available' => Task::query()->whereIn('category_id', $categoryIds)->whereNull('staff_id')->where('status', Task::STATUS_PENDING)->count(),
                 'my_queue' => (clone $activeQueue)->count(),
                 'in_review' => Task::query()->where('staff_id', $staff->id)->where('status', Task::STATUS_IN_REVIEW)->count(),
                 'completed' => Task::query()->where('staff_id', $staff->id)->where('status', Task::STATUS_COMPLETED)->count(),
@@ -37,13 +37,13 @@ class TaskController extends Controller
     public function tasks(Request $request): View
     {
         $staff = $request->user();
-        $categoryId = $staff->category_id;
+        $categoryIds = $staff->categories()->pluck('categories.id');
         $search = trim((string) $request->query('q', ''));
         $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
         $priority = in_array($request->query('priority'), ['low', 'medium', 'high'], true) ? $request->query('priority') : '';
         $requestKind = in_array($request->query('request_kind'), ['regular', 'urgent'], true) ? $request->query('request_kind') : '';
         $incomingTasks = Task::query()
-            ->where('category_id', $categoryId)
+            ->whereIn('category_id', $categoryIds)
             ->where('status', Task::STATUS_PENDING)
             ->with(['project.customer', 'category', 'staff'])
             ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
@@ -118,7 +118,7 @@ class TaskController extends Controller
     public function accept(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse
     {
         $staff = $request->user();
-        abort_unless($staff->category_id !== null && (int) $staff->category_id === (int) $task->category_id, 403);
+        abort_unless($staff->categories()->where('categories.id', $task->category_id)->exists(), 403);
         abort_unless($task->staff_id === null && $task->status === Task::STATUS_PENDING, 409, 'Tugas ini sudah diterima atau tidak lagi tersedia.');
 
         DB::table('task_claims')->insertOrIgnore([
@@ -147,9 +147,10 @@ class TaskController extends Controller
 
             $claims = DB::table('task_claims as claims')
                 ->join('users', 'users.id', '=', 'claims.staff_id')
+                ->join('category_user as staff_categories', 'staff_categories.user_id', '=', 'users.id')
                 ->where('claims.task_id', $lockedTask->id)
                 ->where('users.role', 'staff')
-                ->where('users.category_id', $lockedTask->category_id)
+                ->where('staff_categories.category_id', $lockedTask->category_id)
                 ->orderBy('claims.requested_at')
                 ->get(['claims.staff_id', 'claims.requested_at']);
 
@@ -175,10 +176,10 @@ class TaskController extends Controller
                     : ((int) $left->staff_id <=> (int) $right->staff_id);
             })->first();
 
+            $assignedStaff = User::query()->where('role', 'staff')->lockForUpdate()->findOrFail($winner->staff_id);
             $lockedTask->staff_id = $winner->staff_id;
             $lockedTask->status = Task::STATUS_IN_PROGRESS;
             $lockedTask->save();
-            $assignedStaff = User::query()->findOrFail($winner->staff_id);
             $activityLogger->record(
                 $lockedTask,
                 $assignedStaff,

@@ -21,11 +21,11 @@ class StaffController extends Controller
         return view('admin.staff.index', [
             'staff' => User::query()
                 ->where('role', 'staff')
-                ->with('category')
+                ->with('categories')
                 ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                     ->where('name', 'like', '%'.$search.'%')
                     ->orWhere('email', 'like', '%'.$search.'%')))
-                ->when($categoryId !== null && $categoryId !== '', fn ($query) => $query->where('category_id', $categoryId))
+                ->when($categoryId !== null && $categoryId !== '', fn ($query) => $query->whereHas('categories', fn ($categories) => $categories->where('categories.id', $categoryId)))
                 ->orderBy('name')
                 ->paginate(15)
                 ->withQueryString(),
@@ -40,15 +40,18 @@ class StaffController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
-            'category_id' => ['nullable', 'exists:categories,id'],
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer', 'distinct', 'exists:categories,id'],
             'daily_effective_hours' => ['required', 'numeric', 'gt:0', 'lte:24'],
         ], $this->messages());
 
-        User::create([
-            ...$validated,
+        $staff = User::create([
+            ...collect($validated)->except('category_ids')->all(),
             'role' => 'staff',
+            'category_id' => $validated['category_ids'][0] ?? null,
             'password' => Hash::make($validated['password']),
         ]);
+        $staff->categories()->sync($validated['category_ids'] ?? []);
 
         return back()->with('success', 'Staff berhasil ditambahkan.');
     }
@@ -61,7 +64,8 @@ class StaffController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)],
             'password' => ['nullable', 'string', 'min:8'],
-            'category_id' => ['nullable', 'exists:categories,id'],
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer', 'distinct', 'exists:categories,id'],
             'daily_effective_hours' => ['required', 'numeric', 'gt:0', 'lte:24'],
         ], $this->messages());
 
@@ -69,8 +73,10 @@ class StaffController extends Controller
             $staff->password = Hash::make($validated['password']);
         }
 
-        unset($validated['password']);
-        $staff->fill([...$validated, 'role' => 'staff'])->save();
+        $categoryIds = $validated['category_ids'] ?? [];
+        unset($validated['password'], $validated['category_ids']);
+        $staff->fill([...$validated, 'category_id' => $categoryIds[0] ?? null, 'role' => 'staff'])->save();
+        $staff->categories()->sync($categoryIds);
 
         return back()->with('success', 'Data staff berhasil diperbarui.');
     }
@@ -91,7 +97,8 @@ class StaffController extends Controller
             'email.email' => 'Format email tidak valid.',
             'email.unique' => 'Email sudah digunakan.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
-            'category_id.exists' => 'Kategori spesialisasi tidak tersedia.',
+            'category_ids.array' => 'Pilihan kategori tidak valid.',
+            'category_ids.*.exists' => 'Kategori spesialisasi tidak tersedia.',
             'daily_effective_hours.required' => 'Jam kerja efektif harian wajib diisi.',
             'daily_effective_hours.gt' => 'Jam kerja efektif harus lebih dari 0.',
             'daily_effective_hours.lte' => 'Jam kerja efektif maksimal 24 jam.',

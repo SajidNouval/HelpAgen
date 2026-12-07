@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\TaskActivityLogger;
@@ -44,12 +45,10 @@ class TaskAssignmentController extends Controller
 
         return view('admin.tasks.index', [
             'tasks' => $tasks,
-            'staffByCategory' => User::query()
-                ->where('role', 'staff')
-                ->with('category')
-                ->orderBy('name')
+            'staffByCategory' => Category::query()
+                ->with(['staff' => fn ($query) => $query->orderBy('name')])
                 ->get()
-                ->groupBy('category_id'),
+                ->mapWithKeys(fn (Category $category) => [$category->id => $category->staff]),
             'filters' => compact('search', 'status', 'sort'),
         ]);
     }
@@ -62,7 +61,7 @@ class TaskAssignmentController extends Controller
         ]);
         $staff = User::query()
             ->where('role', 'staff')
-            ->where('category_id', $task->category_id)
+            ->whereHas('categories', fn ($query) => $query->where('categories.id', $task->category_id))
             ->findOrFail($validated['staff_id']);
         $classification = $validated['classification'] ?? $task->classification;
         $estimate = $calculator->calculateSchedule($staff, $classification);
@@ -77,9 +76,7 @@ class TaskAssignmentController extends Controller
     public function assign(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse
     {
         $validated = $request->validate([
-            'staff_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query
-                ->where('role', 'staff')
-                ->where('category_id', $task->category_id))],
+            'staff_id' => ['required', Rule::exists('users', 'id')->where('role', 'staff')],
             'classification' => ['required', Rule::in(['minor', 'major'])],
         ], [
             'staff_id.required' => 'Pilih staff untuk tugas ini.',
@@ -92,8 +89,8 @@ class TaskAssignmentController extends Controller
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_if($lockedTask->staff_id !== null || $lockedTask->status !== Task::STATUS_PENDING, 409, 'Tugas ini sudah ditangani.');
 
-            $staff = User::query()->where('role', 'staff')->findOrFail($validated['staff_id']);
-            abort_unless((int) $staff->category_id === (int) $lockedTask->category_id, 422, 'Kategori spesialisasi staff tidak sesuai.');
+            $staff = User::query()->where('role', 'staff')->lockForUpdate()->findOrFail($validated['staff_id']);
+            abort_unless($staff->categories()->where('categories.id', $lockedTask->category_id)->exists(), 422, 'Staff tidak memiliki kategori yang sesuai.');
 
             $lockedTask->classification = $validated['classification'];
             $lockedTask->staff_id = $staff->id;

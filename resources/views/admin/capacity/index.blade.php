@@ -9,7 +9,7 @@
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             @forelse ($staff as $member)
                 <article class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-                    <div class="flex items-start justify-between"><div><h2 class="font-semibold text-gray-900">{{ $member->name }}</h2><p class="text-sm text-gray-500">{{ $member->category?->name ?? 'Belum ada spesialisasi' }}</p></div><span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $member->daily_effective_hours }} jam / hari</span></div>
+                    <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h2 class="font-semibold text-gray-900">{{ $member->name }}</h2><div class="mt-1 flex flex-wrap gap-1">@forelse ($member->categories as $category)<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">{{ $category->name }}</span>@empty<span class="text-sm text-gray-500">Belum ada kategori</span>@endforelse</div></div><span class="shrink-0 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $member->daily_effective_hours }} jam / hari</span></div>
                     <div class="mt-5 flex items-end justify-between border-t pt-4"><div><p class="text-xs text-gray-500">Kapasitas efektif bulan ini</p><p class="text-2xl font-bold text-gray-900">{{ $monthlyHours }} jam</p></div><div class="text-right text-xs text-gray-500">{{ $member->assignedTasks()->whereIn('status', ['pending', 'in_progress'])->sum('remaining_hours') }} jam antrean</div></div>
                 </article>
             @empty <div class="rounded-2xl bg-white p-8 text-gray-500">Belum ada staff.</div> @endforelse

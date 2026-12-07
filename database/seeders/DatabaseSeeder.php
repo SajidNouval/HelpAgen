@@ -25,15 +25,18 @@ class DatabaseSeeder extends Seeder
         ]);
 
         foreach ([
-            ['name' => 'Budi Santoso', 'email' => 'bud@gmail.com', 'category_id' => $wifi->id],
-            ['name' => 'Siti Rahma', 'email' => 'siti@gmail.com', 'category_id' => $webDevelopment->id],
-            ['name' => 'Andi Wijaya', 'email' => 'andi@gmail.com', 'category_id' => $network->id],
-        ] as $staff) {
-            User::create($staff + [
+            ['name' => 'Budi Santoso', 'email' => 'bud@gmail.com', 'category_ids' => [$wifi->id]],
+            ['name' => 'Siti Rahma', 'email' => 'siti@gmail.com', 'category_ids' => [$webDevelopment->id]],
+            ['name' => 'Andi Wijaya', 'email' => 'andi@gmail.com', 'category_ids' => [$network->id]],
+        ] as $staffData) {
+            $staff = User::create([
+                'name' => $staffData['name'],
+                'email' => $staffData['email'],
                 'password' => Hash::make('password'),
                 'role' => 'staff',
                 'daily_effective_hours' => 8,
             ]);
+            $staff->categories()->sync($staffData['category_ids']);
         }
 
         foreach ([

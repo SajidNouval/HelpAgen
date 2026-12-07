@@ -61,14 +61,14 @@ Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware`
 - If the primary endpoint fails, times out, or provides no valid national rows, fall back to `https://raw.githubusercontent.com/guangrei/APIHariLibur_V2/main/calendar.json`. This calendar is keyed by ISO date; import only dates in the requested year with `holiday = true`, and use the `summary` values as the holiday description.
 ### Category-Based Requests and Staff Assignment
 
-- Categories represent service areas such as `WiFi`, `Web Development`, `Jaringan`, and `Database`. Each staff member may have one specialization through nullable `users.category_id`; customer projects and tasks must each reference their service category.
+- Categories represent service areas such as `WiFi`, `Web Development`, `Jaringan`, and `Database`. A staff member may belong to multiple categories through the `category_user` pivot. Their `daily_effective_hours` capacity is shared across all categories, and their assigned tasks must be scheduled sequentially in one queue. Customer projects and tasks each reference one service category.
 - The customer submission page has two primary choices:
   1. **Ajukan Proyek Baru:** collect category, project/task title, description, and `minor` or `major` classification. On submit, create a project and its initial task with `type = 'new_program'` and the same category.
   2. **Modifikasi / Chain Proyek yang Sudah Ada:** let the customer choose only a project they own; take the category from that project, collect modification title, description, and classification, then create a task on the existing project with `type = 'modification'` and the inherited category.
 - Customer project selection must be restricted server-side to projects owned by the authenticated customer. Never trust a submitted category for a modification; derive it from the selected project.
 - The customer sees their submissions, status, assigned Staff, estimated completion date, and a Tracking modal on the same page. The modal shows a timeline whose events include submission, Admin assignment or Staff acceptance, work start, timestamped daily Staff updates, automatic progress, review submission, and final completion. Display all event times in `Asia/Jakarta`.
 - The customer sees a simple status label: unassigned `pending` maps to **Menunggu Admin**, `in_progress` maps to **Dikerjakan oleh [Nama Staff]**, `in_review` maps to **Sedang Diperiksa**, and `completed` maps to **Selesai**. Admin and Customer only see review status; only the assigned Staff sees the final completion action.
-- When assigning a ticket, the admin staff selector should filter or visibly identify staff whose `category_id` matches the task/project category. Enforce category compatibility in server-side assignment validation as well as in the interface.
+- When assigning a ticket, the admin staff selector should filter or visibly identify staff whose category membership matches the task/project category. Enforce category compatibility in server-side assignment validation as well as in the interface.
 - The Admin task board combines tasks from all categories and statuses in one table sorted by creation time, newest first; only unassigned pending tasks have the Admin assignment action. The Staff task board has two tables: **Tugas Masuk** lists pending tasks for the Staff category, sorted newest to oldest; **Tugas Staff** lists only tasks assigned to that Staff member, across active, in-review, and completed statuses, including completed-task actual effective hours. Staff may accept only unassigned pending tasks in their category.
 - Staff acceptance must be atomic so a task can be claimed only once. Gather near-simultaneous claims in a short 250 ms arbitration window: the earliest claim wins; claims in the same millisecond go to the claimant with the lowest total active `remaining_hours` (`pending` plus `in_progress`), breaking equal loads by the lowest user ID. Store transient claims in `task_claims` and clear them after assignment.
 - The assigned Staff gets a **Detail** action beside the task action. Its page contains the activity timeline and, while `in_progress`, a form to add a daily update with an explicit date/time and message. Only the assigned Staff may view that internal detail page or add updates.
@@ -77,7 +77,7 @@ Protect `/admin`, `/staff`, and `/customer` route prefixes with `RoleMiddleware`
 
 Use these fields and constraints when implementing or changing the corresponding schema; follow existing Laravel conventions and add foreign keys/indexes where appropriate.
 
-- `users`: `name`, `email`, `password`, `role` (`admin`, `staff`, `customer`), `daily_effective_hours` (default 8), and nullable `category_id` (FK to `categories`) for staff specialization.
+- `users`: `name`, `email`, `password`, `role` (`admin`, `staff`, `customer`), and `daily_effective_hours` (default 8). Staff specialization is many-to-many through `category_user` (`user_id`, `category_id`); the nullable `users.category_id` column is retained only as a legacy single-category mirror and must not be used for filtering, assignment, or scheduling.
 - `categories`: `id`, `name`, and `description`.
 - `holidays`: unique `holiday_date` and `description`.
 - `projects`: `customer_id` (FK to users), required `category_id` (FK to categories), `title`, `description`, and `status` (`active`, `completed`).
@@ -88,7 +88,7 @@ Use these fields and constraints when implementing or changing the corresponding
 
 ### Migration and Seed Data Rules
 
-- Do not delete Laravel's three default migrations for `users`, `cache`, and `jobs`. Keep `categories` available before adding category foreign keys; create migrations for Helpagen tables: `categories`, `holidays`, `projects`, `tasks`, `work_logs`, `task_claims`, and `task_activity_logs`. Add the nullable staff category foreign key only after the `categories` table exists.
+- Do not delete Laravel's three default migrations for `users`, `cache`, and `jobs`. Keep `categories` available before adding category foreign keys; create migrations for Helpagen tables: `categories`, `holidays`, `projects`, `tasks`, `work_logs`, `task_claims`, and `task_activity_logs`. Create the `category_user` staff membership pivot only after both `users` and `categories` exist.
 - After adding or changing migrations and seeders, run `php artisan migrate:fresh --seed` when the local database is available, and report the result. This command drops and recreates local tables, so confirm the configured database is the intended development database before running it.
 
 
