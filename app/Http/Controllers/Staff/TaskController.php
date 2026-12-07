@@ -218,13 +218,13 @@ class TaskController extends Controller
     public function updatePriority(Request $request, Task $task): \Illuminate\Http\JsonResponse
     {
         abort_unless((int) $task->staff_id === (int) $request->user()->id, 404);
-        abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Prioritas hanya dapat diubah saat tugas sedang dikerjakan.');
+        abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Tingkat kebutuhan hanya dapat diubah saat tugas sedang dikerjakan.');
 
         $validated = $request->validate([
             'priority' => ['required', 'in:low,medium,high'],
         ], [
-            'priority.required' => 'Pilih prioritas tugas.',
-            'priority.in' => 'Prioritas harus Rendah, Sedang, atau Tinggi.',
+            'priority.required' => 'Pilih tingkat kebutuhan tugas.',
+            'priority.in' => 'Tingkat kebutuhan tidak valid.',
         ]);
 
         DB::transaction(function () use ($request, $task, $validated): void {

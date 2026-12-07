@@ -89,7 +89,7 @@ class CustomerRequestController extends Controller
             'expected_change.required' => 'Perubahan yang diharapkan wajib diisi.',
             'unit_benefit.required' => 'Manfaat bagi unit kerja wajib diisi.',
             'request_kind.required' => 'Pilih jenis kebutuhan.',
-            'priority.required' => 'Pilih tingkat prioritas.',
+            'priority.required' => 'Pilih tingkat kebutuhan.',
             'desired_completion_date.required' => 'Pilih tanggal penyelesaian yang diharapkan.',
             'desired_completion_date.after_or_equal' => 'Tanggal penyelesaian harus hari ini atau setelahnya.',
             'target_impact.required' => 'Dampak apabila target tidak terpenuhi wajib diisi.',
