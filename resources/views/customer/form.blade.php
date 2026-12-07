@@ -13,7 +13,8 @@
             @php
                 $formStep = $errors->hasAny(['request_kind', 'requester_name', 'requester_email', 'requester_phone', 'requester_unit', 'application', 'category_id', 'module_id']) ? 1
                     : ($errors->hasAny(['title', 'classification', 'background', 'current_condition', 'expected_change', 'unit_benefit']) ? 2
-                        : ($errors->hasAny(['priority', 'desired_completion_date', 'target_impact', 'urgent_reason']) ? 3 : 4));
+                        : ($errors->hasAny(['priority', 'desired_completion_date', 'target_impact', 'urgent_reason']) ? 3
+                            : ($errors->has('confirmation') ? 4 : 1)));
             @endphp
             <main class="min-w-0 lg:col-span-3" x-data="{
                 step: @js($formStep),
