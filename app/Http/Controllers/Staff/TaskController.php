@@ -45,7 +45,7 @@ class TaskController extends Controller
         $incomingTasks = Task::query()
             ->whereIn('category_id', $categoryIds)
             ->where('status', Task::STATUS_PENDING)
-            ->with(['project.customer', 'category', 'staff'])
+            ->with(['project.customer', 'category', 'module', 'staff'])
             ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
             ->when($requestKind !== '', fn ($query) => $query->where('request_kind', $requestKind))
             ->when($search !== '', function ($query) use ($search): void {

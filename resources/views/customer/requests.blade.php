@@ -43,19 +43,7 @@
                                 </td>
                                 <td class="px-0 py-3 text-center align-top sm:px-3 sm:py-4">
                                     <button type="button" aria-label="Detail pengajuan" title="Detail pengajuan" x-on:click="detailOpen = true; $nextTick(() => $refs.detailClose.focus())" class="inline-flex h-7 translate-x-0.5 items-center justify-center rounded-md border border-sky-200 px-1.5 text-[9px] font-semibold text-sky-700 hover:bg-sky-50 sm:h-auto sm:rounded-lg sm:px-2.5 sm:py-2 sm:text-xs">Detail</button>
-                                    <div x-cloak x-show="detailOpen" x-transition.opacity x-on:click.self="detailOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="request-detail-title-{{ $task->id }}">
-                                        <section x-show="detailOpen" x-transition class="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-                                            <header class="sticky top-0 flex items-start justify-between gap-4 border-b border-sky-100 bg-white/95 p-5 backdrop-blur sm:p-6">
-                                                <div class="min-w-0 text-left"><p class="text-xs font-semibold uppercase tracking-wide text-sky-600">Detail pengajuan</p><h2 id="request-detail-title-{{ $task->id }}" class="mt-1 break-words text-lg font-bold text-slate-900">{{ $task->title }}</h2></div>
-                                                <button type="button" x-ref="detailClose" x-on:click="detailOpen = false" aria-label="Tutup detail pengajuan" class="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-sky-50 hover:text-slate-800">&#10005;</button>
-                                            </header>
-                                            <div class="space-y-5 p-5 sm:p-6">
-                                                <dl class="grid gap-4 sm:grid-cols-2"><div><dt class="text-xs font-medium uppercase tracking-wide text-slate-400">Pembuat</dt><dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $task->project->customer->name }}</dd></div><div><dt class="text-xs font-medium uppercase tracking-wide text-slate-400">Staff</dt><dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $task->staff?->name ?? '-' }}</dd></div><div><dt class="text-xs font-medium uppercase tracking-wide text-slate-400">Kategori</dt><dd class="mt-1 text-sm font-medium text-slate-800">{{ $task->category->name }}</dd></div><div><dt class="text-xs font-medium uppercase tracking-wide text-slate-400">Klasifikasi</dt><dd class="mt-1 text-sm font-medium text-slate-800">{{ ucfirst($task->classification) }}</dd></div></dl>
-                                                
-                                                <div class="text-left"><h3 class="text-xs font-semibold uppercase tracking-wide text-slate-400">Deskripsi</h3><p class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{{ $task->description ?: 'Tidak ada deskripsi.' }}</p></div>
-                                            </div>
-                                        </section>
-                                    </div>
+                                    @include('staff.partials.task-detail-modal', ['task' => $task])
                                 </td>
                                 <td class="px-0 py-3 text-center align-top sm:px-3 sm:py-4">
                                     <button type="button" aria-label="Lihat log" title="Lihat log" x-on:click="trackingOpen = true; $nextTick(() => $refs.trackingClose.focus())" class="inline-flex h-7 items-center justify-center rounded-md border border-sky-200 px-1.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-50 sm:h-auto sm:rounded-lg sm:px-2.5 sm:py-2 sm:text-xs">Log</button>
