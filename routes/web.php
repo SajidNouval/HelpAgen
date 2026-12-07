@@ -37,6 +37,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
     Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
     Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+    Route::get('/modules', [\App\Http\Controllers\Admin\ModuleController::class, 'index'])->name('modules.index');
+    Route::post('/modules', [\App\Http\Controllers\Admin\ModuleController::class, 'store'])->name('modules.store');
+    Route::delete('/modules/{module}', [\App\Http\Controllers\Admin\ModuleController::class, 'destroy'])->name('modules.destroy');
 
     Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
     Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
@@ -61,6 +64,7 @@ Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->grou
     Route::get('/progress', [StaffTaskController::class, 'progress'])->name('progress.index');
     Route::get('/tasks/{task}', [StaffTaskController::class, 'show'])->name('tasks.show');
     Route::post('/tasks/{task}/accept', [StaffTaskController::class, 'accept'])->name('tasks.accept');
+    Route::patch('/tasks/{task}/priority', [StaffTaskController::class, 'updatePriority'])->name('tasks.priority.update');
     Route::post('/tasks/{task}/activity-logs', [StaffTaskController::class, 'storeActivityLog'])->name('tasks.activity-logs.store');
     Route::post('/tasks/{task}/review', [StaffTaskController::class, 'submitForReview'])->name('tasks.review');
     Route::post('/tasks/{task}/complete', [StaffTaskController::class, 'complete'])->name('tasks.complete');
@@ -68,8 +72,8 @@ Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->grou
 
 Route::prefix('customer')->name('customer.')->middleware(['auth', 'role:customer'])->group(function () {
     Route::get('/dashboard', [CustomerRequestController::class, 'index'])->name('dashboard');
-    Route::post('/requests/new-program', [CustomerRequestController::class, 'storeNewProgram'])->name('requests.new-program');
-    Route::post('/requests/modification', [CustomerRequestController::class, 'storeModification'])->name('requests.modification');
+    Route::get('/form', [CustomerRequestController::class, 'form'])->name('form');
+    Route::post('/form', [CustomerRequestController::class, 'store'])->name('form.store');
 });
 
 require __DIR__.'/auth.php';

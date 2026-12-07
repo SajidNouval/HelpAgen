@@ -4,14 +4,14 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Module;
 use App\Models\Project;
 use App\Models\Task;
 use App\Services\TaskActivityLogger;
 use App\Services\WorkHourCalculator;
-use Illuminate\Database\QueryException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -19,6 +19,146 @@ use Illuminate\View\View;
 
 class CustomerRequestController extends Controller
 {
+    public function form(Request $request, WorkHourCalculator $calculator): View
+    {
+        $categories = Category::query()->orderBy('name')->get();
+        $estimates = $categories->mapWithKeys(function (Category $category) use ($calculator): array {
+            $format = static fn (array $estimate): array => [
+                'min_hours' => $estimate['min_hours'],
+                'max_hours' => $estimate['max_hours'],
+                'min_end_date' => $estimate['min_end_date']?->format('d/m/Y'),
+                'max_end_date' => $estimate['max_end_date']?->format('d/m/Y'),
+                'staff_count' => $estimate['staff_count'],
+            ];
+
+            return [$category->id => [
+                'minor' => $format($calculator->previewCategoryEstimate($category, 'minor')),
+                'major' => $format($calculator->previewCategoryEstimate($category, 'major')),
+            ]];
+        });
+
+        return view('customer.form', [
+            'categories' => $categories,
+            'modules' => Module::query()->orderBy('name')->get(),
+            'projects' => $request->user()->customerProjects()->where('status', 'completed')->with('category')->orderBy('title')->get(),
+            'estimates' => $estimates,
+            'submissionToken' => old('_submission_token', (string) Str::uuid()),
+        ]);
+    }
+
+    public function store(Request $request, TaskActivityLogger $activityLogger, WorkHourCalculator $calculator): RedirectResponse
+    {
+        $customerId = $request->user()->id;
+        $validated = $request->validate([
+            '_submission_token' => ['required', 'uuid'],
+            'request_kind' => ['required', Rule::in(['regular', 'urgent'])],
+            'requester_name' => ['required', 'string', 'max:255'],
+            'requester_email' => ['required', 'email', 'max:255'],
+            'requester_phone' => ['required', 'string', 'max:30'],
+            'requester_unit' => ['required', 'string', 'max:255'],
+            'application' => ['required', 'string', 'max:30', function (string $attribute, mixed $value, \Closure $fail) use ($customerId): void {
+                if ($value !== 'new' && ! Project::query()->where('customer_id', $customerId)->where('status', 'completed')->whereKey($value)->exists()) {
+                    $fail('Pilih proyek selesai milik Anda.');
+                }
+            }],
+            'category_id' => [Rule::requiredIf($request->input('application') === 'new'), 'nullable', 'exists:categories,id'],
+            'module_id' => ['nullable', 'exists:modules,id'],
+            'title' => ['required', 'string', 'max:255'],
+            'classification' => ['required', Rule::in(['minor', 'major'])],
+            'background' => ['required', 'string', 'max:10000'],
+            'current_condition' => ['required', 'string', 'max:10000'],
+            'expected_change' => ['required', 'string', 'max:10000'],
+            'unit_benefit' => ['required', 'string', 'max:10000'],
+            'priority' => ['required', Rule::in(['low', 'medium', 'high'])],
+            'desired_completion_date' => ['required', 'date', 'after_or_equal:today'],
+            'target_impact' => ['required', 'string', 'max:10000'],
+            'urgent_reason' => ['required_if:request_kind,urgent', 'nullable', 'string', 'max:10000'],
+            'confirmation' => ['accepted'],
+        ], [
+            'application.required' => 'Pilih aplikasi atau proyek terlebih dahulu.',
+            'requester_name.required' => 'Nama pemohon wajib diisi.',
+            'requester_email.required' => 'Email pemohon wajib diisi.',
+            'requester_email.email' => 'Masukkan alamat email yang valid.',
+            'requester_phone.required' => 'Nomor HP wajib diisi.',
+            'requester_unit.required' => 'Unit kerja wajib diisi.',
+            'category_id.required' => 'Pilih kategori layanan untuk proyek baru.',
+            'title.required' => 'Judul wajib diisi.',
+            'classification.required' => 'Pilih klasifikasi Minor atau Major.',
+            'background.required' => 'Latar belakang wajib diisi.',
+            'current_condition.required' => 'Kondisi saat ini wajib diisi.',
+            'expected_change.required' => 'Perubahan yang diharapkan wajib diisi.',
+            'unit_benefit.required' => 'Manfaat bagi unit kerja wajib diisi.',
+            'request_kind.required' => 'Pilih jenis kebutuhan.',
+            'priority.required' => 'Pilih tingkat prioritas.',
+            'desired_completion_date.required' => 'Pilih tanggal penyelesaian yang diharapkan.',
+            'desired_completion_date.after_or_equal' => 'Tanggal penyelesaian harus hari ini atau setelahnya.',
+            'target_impact.required' => 'Dampak apabila target tidak terpenuhi wajib diisi.',
+            'urgent_reason.required_if' => 'Dasar kebutuhan mendesak wajib diisi.',
+            'confirmation.accepted' => 'Konfirmasi wajib dicentang sebelum pengajuan dikirim.',
+        ]);
+
+        $token = $validated['_submission_token'];
+        if (Task::query()->where('submission_token', $token)->exists()) {
+            return redirect()->route('customer.dashboard')->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
+        }
+
+        try {
+            DB::transaction(function () use ($validated, $customerId, $request, $activityLogger, $calculator, $token): void {
+            $isNew = $validated['application'] === 'new';
+            if ($isNew) {
+                $category = Category::query()->findOrFail($validated['category_id']);
+                $project = Project::create([
+                    'customer_id' => $customerId,
+                    'category_id' => $category->id,
+                    'title' => $validated['title'],
+                    'description' => $validated['background'],
+                    'status' => 'active',
+                ]);
+            } else {
+                $project = Project::query()->where('customer_id', $customerId)->where('status', 'completed')->lockForUpdate()->findOrFail($validated['application']);
+                $category = $project->category;
+                $project->update(['status' => 'active']);
+            }
+
+            $hours = $calculator->hoursForClassification($validated['classification']);
+            $task = $project->tasks()->create([
+                'category_id' => $category->id,
+                'module_id' => $validated['module_id'] ?? null,
+                'type' => $isNew ? 'new_program' : 'modification',
+                'classification' => $validated['classification'],
+                'title' => $validated['title'],
+                'description' => $validated['background'],
+                'estimated_hours' => $hours,
+                'remaining_hours' => $hours,
+                'status' => Task::STATUS_PENDING,
+                'submission_token' => $token,
+                'requester_name' => $validated['requester_name'],
+                'requester_email' => $validated['requester_email'],
+                'requester_phone' => $validated['requester_phone'],
+                'requester_unit' => $validated['requester_unit'],
+                'request_kind' => $validated['request_kind'],
+                'priority' => $validated['priority'],
+                'desired_completion_date' => $validated['desired_completion_date'],
+                'background' => $validated['background'],
+                'current_condition' => $validated['current_condition'],
+                'expected_change' => $validated['expected_change'],
+                'unit_benefit' => $validated['unit_benefit'],
+                'target_impact' => $validated['target_impact'],
+                'urgent_reason' => $validated['request_kind'] === 'urgent' ? $validated['urgent_reason'] : null,
+            ]);
+            $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan '.$validated['request_kind'].' dikirim oleh '.$validated['requester_name'].'.');
+            });
+        } catch (QueryException $exception) {
+            if (! Task::query()->where('submission_token', $token)->exists()) {
+                throw $exception;
+            }
+
+            return redirect()->route('customer.dashboard')->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
+        }
+
+        return redirect()->route('customer.dashboard')->with('success', 'Pengajuan berhasil dikirim.');
+    }
+
     public function index(Request $request, WorkHourCalculator $calculator): View
     {
         $customer = $request->user();
@@ -47,163 +187,12 @@ class CustomerRequestController extends Controller
                 $task->setAttribute('actual_hours_display', $calculator->actualHoursForTask($task));
             }
         });
-        $categories = Category::query()->orderBy('name')->get();
-        $presentEstimate = static function (array $estimate): array {
-            $minHours = (float) $estimate['min_hours'];
-            $maxHours = (float) $estimate['max_hours'];
-            $minDate = $estimate['min_end_date']?->format('d/m/Y');
-            $maxDate = $estimate['max_end_date']?->format('d/m/Y');
-
-            return [
-                'hours' => number_format($minHours, 0, ',', '.')
-                    .($maxHours > $minHours ? '–'.number_format($maxHours, 0, ',', '.') : '')
-                    .' jam',
-                'dates' => $minDate
-                    ? $minDate.($maxDate && $maxDate !== $minDate ? ' – '.$maxDate : '')
-                    : 'Belum ada staff yang sesuai kategori ini',
-                'staff_count' => $estimate['staff_count'],
-            ];
-        };
-        $categoryEstimates = $categories->mapWithKeys(fn (Category $category) => [
-            $category->id => [
-                'minor' => $presentEstimate($calculator->previewCategoryEstimate($category, 'minor')),
-                'major' => $presentEstimate($calculator->previewCategoryEstimate($category, 'major')),
-            ],
-        ]);
-
         return view('customer.requests', [
-            'categories' => $categories,
-            'categoryEstimates' => $categoryEstimates,
-            'projects' => $customer->customerProjects()
-                ->where('status', 'completed')
-                ->orderBy('title')
-                ->get(),
             'tasks' => $tasks,
             'estimates' => $tasks->getCollection()->mapWithKeys(fn (Task $task) => [$task->id => $calculator->customerEstimate($task)]),
             'filters' => compact('status', 'sort', 'search'),
-            'newProgramSubmissionToken' => old('_submission_token_new', (string) Str::uuid()),
-            'modificationSubmissionToken' => old('_submission_token_modification', (string) Str::uuid()),
         ]);
     }
 
-    public function storeNewProgram(Request $request, TaskActivityLogger $activityLogger): RedirectResponse
-    {
-        $validated = $request->validate([
-            '_submission_token_new' => ['required', 'uuid'],
-            'category_id' => ['required', 'exists:categories,id'],
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string', 'max:10000'],
-            'classification' => ['required', Rule::in(['minor', 'major'])],
-        ], [
-            'category_id.required' => 'Silakan pilih kategori layanan.',
-            'category_id.exists' => 'Kategori yang dipilih tidak tersedia.',
-            'title.required' => 'Judul proyek wajib diisi.',
-            'description.required' => 'Deskripsi wajib diisi.',
-            'classification.required' => 'Silakan pilih klasifikasi tugas.',
-            'classification.in' => 'Klasifikasi harus Minor atau Major.',
-        ]);
 
-        $submissionToken = $validated['_submission_token_new'];
-        if (Task::query()->where('submission_token', $submissionToken)->exists()) {
-            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
-        }
-
-        try {
-            DB::transaction(function () use ($request, $validated, $activityLogger, $submissionToken): void {
-            $hours = $validated['classification'] === 'minor' ? 80 : 240;
-            $project = Project::create([
-                'customer_id' => $request->user()->id,
-                'category_id' => $validated['category_id'],
-                'title' => $validated['title'],
-                'description' => $validated['description'],
-                'status' => 'active',
-            ]);
-
-            $task = $project->tasks()->create([
-                'category_id' => $validated['category_id'],
-                'type' => 'new_program',
-                'classification' => $validated['classification'],
-                'title' => $validated['title'],
-                'description' => $validated['description'],
-                'estimated_hours' => $hours,
-                'remaining_hours' => $hours,
-                'status' => Task::STATUS_PENDING,
-                'submission_token' => $submissionToken,
-            ]);
-
-            $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan proyek dibuat oleh customer.');
-            });
-        } catch (QueryException|ModelNotFoundException $exception) {
-            if (! Task::query()->where('submission_token', $submissionToken)->exists()) {
-                throw $exception;
-            }
-
-            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
-        }
-
-        return back()->with('success', 'Pengajuan proyek baru berhasil dikirim dan menunggu peninjauan admin.');
-    }
-
-    public function storeModification(Request $request, TaskActivityLogger $activityLogger): RedirectResponse
-    {
-        $customerId = $request->user()->id;
-        $validated = $request->validate([
-            '_submission_token_modification' => ['required', 'uuid'],
-            'project_id' => [
-                'required',
-                Rule::exists('projects', 'id')
-                    ->where('customer_id', $customerId)
-                    ->where('status', 'completed'),
-            ],
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string', 'max:10000'],
-            'classification' => ['required', Rule::in(['minor', 'major'])],
-        ], [
-            'project_id.required' => 'Silakan pilih proyek yang akan dimodifikasi.',
-            'project_id.exists' => 'Pilih proyek milik Anda yang sudah benar-benar selesai.',
-            'title.required' => 'Judul modifikasi wajib diisi.',
-            'description.required' => 'Deskripsi wajib diisi.',
-            'classification.required' => 'Silakan pilih klasifikasi tugas.',
-            'classification.in' => 'Klasifikasi harus Minor atau Major.',
-        ]);
-
-        $submissionToken = $validated['_submission_token_modification'];
-        if (Task::query()->where('submission_token', $submissionToken)->exists()) {
-            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
-        }
-
-        try {
-            DB::transaction(function () use ($validated, $customerId, $request, $activityLogger, $submissionToken): void {
-            $project = Project::query()
-                ->where('customer_id', $customerId)
-                ->where('status', 'completed')
-                ->lockForUpdate()
-                ->findOrFail($validated['project_id']);
-            $hours = $validated['classification'] === 'minor' ? 80 : 240;
-
-            $project->update(['status' => 'active']);
-            $task = $project->tasks()->create([
-                'category_id' => $project->category_id,
-                'type' => 'modification',
-                'classification' => $validated['classification'],
-                'title' => $validated['title'],
-                'description' => $validated['description'],
-                'estimated_hours' => $hours,
-                'remaining_hours' => $hours,
-                'status' => Task::STATUS_PENDING,
-                'submission_token' => $submissionToken,
-            ]);
-
-            $activityLogger->record($task, $request->user(), 'submitted', 'Pengajuan modifikasi dibuat oleh customer.');
-            });
-        } catch (QueryException|ModelNotFoundException $exception) {
-            if (! Task::query()->where('submission_token', $submissionToken)->exists()) {
-                throw $exception;
-            }
-
-            return back()->with('info', 'Pengajuan ini sudah diterima dan tidak dibuat ulang.');
-        }
-
-        return back()->with('success', 'Pengajuan modifikasi berhasil dikirim dan menunggu peninjauan admin.');
-    }
 }

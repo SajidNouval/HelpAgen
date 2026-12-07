@@ -18,8 +18,10 @@ class Task extends Model
     public const STATUS_COMPLETED = 'completed';
 
     protected $fillable = [
-        'project_id', 'category_id', 'staff_id', 'type', 'classification', 'title', 'description',
-        'estimated_hours', 'actual_hours', 'remaining_hours', 'start_date', 'estimated_end_date', 'status', 'submission_token',
+        'project_id', 'category_id', 'module_id', 'staff_id', 'type', 'classification', 'title', 'description',
+        'estimated_hours', 'actual_hours', 'remaining_hours', 'start_date', 'estimated_end_date', 'status', 'submission_token', 'priority',
+        'requester_name', 'requester_email', 'requester_phone', 'requester_unit', 'request_kind', 'desired_completion_date',
+        'background', 'current_condition', 'expected_change', 'unit_benefit', 'target_impact', 'urgent_reason',
     ];
 
     protected function casts(): array
@@ -30,6 +32,7 @@ class Task extends Model
             'remaining_hours' => 'decimal:2',
             'start_date' => 'date',
             'estimated_end_date' => 'date',
+            'desired_completion_date' => 'date',
         ];
     }
 
@@ -92,6 +95,11 @@ class Task extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function module(): BelongsTo
+    {
+        return $this->belongsTo(Module::class);
     }
 
     public function staff(): BelongsTo

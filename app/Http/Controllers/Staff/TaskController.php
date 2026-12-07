@@ -73,10 +73,14 @@ class TaskController extends Controller
         $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
         $status = $request->query('status');
         $statuses = [Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED];
+        $priorityFilter = str_starts_with((string) $status, 'priority_')
+            ? substr((string) $status, strlen('priority_'))
+            : null;
         $staffTasks = Task::query()
             ->where('staff_id', $staff->id)
-            ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
+            ->with(['project.customer', 'category', 'module', 'staff', 'activityLogs.actor'])
             ->when(in_array($status, $statuses, true), fn ($query) => $query->where('status', $status))
+            ->when(in_array($priorityFilter, ['low', 'medium', 'high'], true), fn ($query) => $query->where('priority', $priorityFilter))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('tasks.title', 'like', '%'.$search.'%')
@@ -199,6 +203,28 @@ class TaskController extends Controller
         $task->load(['project.customer', 'category', 'activityLogs.actor']);
 
         return view('staff.tasks.show', compact('task'));
+    }
+
+    public function updatePriority(Request $request, Task $task): \Illuminate\Http\JsonResponse
+    {
+        abort_unless((int) $task->staff_id === (int) $request->user()->id, 404);
+        abort_unless($task->status === Task::STATUS_IN_PROGRESS, 409, 'Prioritas hanya dapat diubah saat tugas sedang dikerjakan.');
+
+        $validated = $request->validate([
+            'priority' => ['required', 'in:low,medium,high'],
+        ], [
+            'priority.required' => 'Pilih prioritas tugas.',
+            'priority.in' => 'Prioritas harus Rendah, Sedang, atau Tinggi.',
+        ]);
+
+        DB::transaction(function () use ($request, $task, $validated): void {
+            $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
+            abort_unless((int) $lockedTask->staff_id === (int) $request->user()->id, 404);
+            abort_unless($lockedTask->status === Task::STATUS_IN_PROGRESS, 409);
+            $lockedTask->update(['priority' => $validated['priority']]);
+        });
+
+        return response()->json(['priority' => $validated['priority']]);
     }
 
     public function storeActivityLog(Request $request, Task $task, TaskActivityLogger $activityLogger): RedirectResponse

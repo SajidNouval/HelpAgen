@@ -23,7 +23,7 @@ class TaskAssignmentController extends Controller
         $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
 
         $tasks = Task::query()
-            ->with(['project.customer', 'category', 'staff', 'activityLogs.actor'])
+            ->with(['project.customer', 'category', 'module', 'staff', 'activityLogs.actor'])
             ->when(in_array($status, [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED], true), fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
