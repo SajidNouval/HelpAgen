@@ -40,10 +40,14 @@ class TaskController extends Controller
         $categoryId = $staff->category_id;
         $search = trim((string) $request->query('q', ''));
         $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
+        $priority = in_array($request->query('priority'), ['low', 'medium', 'high'], true) ? $request->query('priority') : '';
+        $requestKind = in_array($request->query('request_kind'), ['regular', 'urgent'], true) ? $request->query('request_kind') : '';
         $incomingTasks = Task::query()
             ->where('category_id', $categoryId)
             ->where('status', Task::STATUS_PENDING)
             ->with(['project.customer', 'category', 'staff'])
+            ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
+            ->when($requestKind !== '', fn ($query) => $query->where('request_kind', $requestKind))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('tasks.title', 'like', '%'.$search.'%')
@@ -62,7 +66,7 @@ class TaskController extends Controller
             'incomingTasks' => $incomingTasks,
             'staffTasks' => collect(),
             'page' => 'tasks',
-            'filters' => ['search' => $search, 'sort' => $sort, 'status' => 'pending'],
+            'filters' => ['search' => $search, 'sort' => $sort, 'priority' => $priority, 'request_kind' => $requestKind, 'status' => 'pending'],
         ]);
     }
 
@@ -73,14 +77,19 @@ class TaskController extends Controller
         $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
         $status = $request->query('status');
         $statuses = [Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED];
-        $priorityFilter = str_starts_with((string) $status, 'priority_')
-            ? substr((string) $status, strlen('priority_'))
-            : null;
+        $priority = $request->query('priority');
+        if (! in_array($priority, ['low', 'medium', 'high'], true) && str_starts_with((string) $status, 'priority_')) {
+            $priority = substr((string) $status, strlen('priority_'));
+            $status = null;
+        }
+        $priority = in_array($priority, ['low', 'medium', 'high'], true) ? $priority : '';
+        $requestKind = in_array($request->query('request_kind'), ['regular', 'urgent'], true) ? $request->query('request_kind') : '';
         $staffTasks = Task::query()
             ->where('staff_id', $staff->id)
             ->with(['project.customer', 'category', 'module', 'staff', 'activityLogs.actor'])
             ->when(in_array($status, $statuses, true), fn ($query) => $query->where('status', $status))
-            ->when(in_array($priorityFilter, ['low', 'medium', 'high'], true), fn ($query) => $query->where('priority', $priorityFilter))
+            ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
+            ->when($requestKind !== '', fn ($query) => $query->where('request_kind', $requestKind))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('tasks.title', 'like', '%'.$search.'%')
@@ -102,7 +111,7 @@ class TaskController extends Controller
             'incomingTasks' => collect(),
             'staffTasks' => $staffTasks,
             'page' => 'progress',
-            'filters' => compact('search', 'sort', 'status'),
+            'filters' => ['search' => $search, 'sort' => $sort, 'status' => $status, 'priority' => $priority, 'request_kind' => $requestKind],
         ]);
     }
 

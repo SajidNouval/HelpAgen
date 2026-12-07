@@ -26,7 +26,21 @@
                 projects: @js($projects->mapWithKeys(fn($project) => [$project->id => ['category_id' => $project->category_id, 'category_name' => $project->category->name]])),
                 next() { const panel = this.$refs.form.querySelector(`[data-step-panel='${this.step}']`); const fields = [...panel.querySelectorAll('input,select,textarea')].filter(field => !field.disabled && field.offsetParent !== null); for (const field of fields) { if (field.checkValidity && !field.checkValidity()) { field.reportValidity(); return; } } this.step = Math.min(4, this.step + 1); window.scrollTo({top: 0, behavior: 'smooth'}); },
                 previous() { this.step = Math.max(1, this.step - 1); window.scrollTo({top: 0, behavior: 'smooth'}); },
-                get selectedCategory() { return this.application === 'new' ? this.categoryId : (this.projects[this.application]?.category_id || ''); }
+                get selectedCategory() { return this.application === 'new' ? this.categoryId : (this.projects[this.application]?.category_id || ''); },
+                estimateSummary() {
+                    const estimate = this.estimates[this.selectedCategory]?.[this.classification];
+                    if (!estimate) return '';
+                    const min = Number(estimate.min_hours);
+                    const max = Number(estimate.max_hours);
+                    const format = value => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
+                    const hours = min === max ? `${format(min)} jam` : `${format(min)}–${format(max)} jam`;
+                    const dates = !estimate.min_end_date
+                        ? 'Belum ada staff kategori ini'
+                        : (estimate.min_end_date === estimate.max_end_date || !estimate.max_end_date
+                            ? estimate.min_end_date
+                            : `${estimate.min_end_date} – ${estimate.max_end_date}`);
+                    return `Beban antrean: ${hours}. Perkiraan selesai: ${dates}.`;
+                }
             }">
                 <div class="mb-5"><p class="text-sm font-medium text-sky-600">Pengajuan kebutuhan aplikasi</p><h2 class="mt-1 text-xl font-bold text-slate-900">Form Pengajuan</h2></div>
                 <div class="mb-5 grid grid-cols-4 gap-2" aria-label="Tahapan form">
@@ -74,7 +88,7 @@
                         <div><h3 class="text-lg font-bold text-slate-900">Jadwal</h3><p class="mt-1 text-sm text-slate-500">Tentukan prioritas dan target penyelesaian.</p></div>
                         <label class="block text-sm font-medium text-slate-700">Tingkat kebutuhan (prioritas)<select name="priority" required class="mt-1 w-full rounded-xl border-slate-300"><option value="low" @selected(old('priority', 'low') === 'low')>Low</option><option value="medium" @selected(old('priority') === 'medium')>Med</option><option value="high" @selected(old('priority') === 'high')>High</option></select></label>
                         <label class="block text-sm font-medium text-slate-700">Tanggal penyelesaian yang diharapkan<input type="date" name="desired_completion_date" value="{{ old('desired_completion_date') }}" min="{{ now()->toDateString() }}" required class="mt-1 w-full rounded-xl border-slate-300"></label>
-                        <div x-show="selectedCategory && estimates[selectedCategory]" class="rounded-xl border border-sky-200 bg-sky-50 p-4"><h4 class="font-semibold text-sky-800">Estimasi saat ini</h4><p class="mt-1 text-sm" x-text="classification === 'minor' ? `${estimates[selectedCategory]?.minor?.min_hours ?? 0}–${estimates[selectedCategory]?.minor?.max_hours ?? 0} jam` : `${estimates[selectedCategory]?.major?.min_hours ?? 0}–${estimates[selectedCategory]?.major?.max_hours ?? 0} jam`"></p><p class="mt-1 text-sm text-slate-600" x-text="classification === 'minor' ? `Perkiraan selesai: ${estimates[selectedCategory]?.minor?.min_end_date ?? 'Belum ada staff kategori ini'}${estimates[selectedCategory]?.minor?.max_end_date ? ` – ${estimates[selectedCategory].minor.max_end_date}` : ''}` : `Perkiraan selesai: ${estimates[selectedCategory]?.major?.min_end_date ?? 'Belum ada staff kategori ini'}${estimates[selectedCategory]?.major?.max_end_date ? ` – ${estimates[selectedCategory].major.max_end_date}` : ''}`"></p></div>
+                        <div x-show="selectedCategory && estimates[selectedCategory]" class="rounded-xl border border-sky-200 bg-sky-50 p-4"><h4 class="font-semibold text-sky-800">Estimasi saat ini</h4><p class="mt-1 text-sm text-slate-700" x-text="estimateSummary()"></p></div>
                         <label class="block text-sm font-medium text-slate-700">Dampak apabila target tidak terpenuhi<textarea name="target_impact" required rows="3" maxlength="10000" class="mt-1 w-full rounded-xl border-slate-300">{{ old('target_impact') }}</textarea></label>
                         <label x-show="requestKind === 'urgent'" class="block text-sm font-medium text-slate-700">Dasar kebutuhan mendesak<textarea name="urgent_reason" :required="requestKind === 'urgent'" rows="3" maxlength="10000" class="mt-1 w-full rounded-xl border-slate-300">{{ old('urgent_reason') }}</textarea></label>
                     </section>

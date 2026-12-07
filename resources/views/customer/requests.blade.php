@@ -23,7 +23,7 @@
                     <thead class="bg-sky-50 text-[9px] uppercase tracking-wide text-slate-500 sm:text-xs"><tr><th class="w-[40%] px-2 py-3 sm:px-4">Pengajuan</th><th class="w-[25%] pl-5 pr-1 py-3 sm:pl-5 sm:pr-4">Status</th><th class="w-[25%] pl-5 pr-1 py-3 sm:pl-5 sm:pr-4">Estimasi selesai</th><th class="w-[10%] px-0.5 py-3 text-center sm:px-3">Detail</th><th class="w-[10%] px-0.5 py-3 text-center sm:px-3">Log</th></tr></thead>
                     <tbody class="divide-y divide-sky-50">
                         @forelse ($tasks as $task)
-                            <tr x-data="{ detailOpen: false, trackingOpen: false }" x-on:keydown.escape.window="detailOpen = false; trackingOpen = false" class="transition hover:bg-sky-50/60"><td class="px-2 py-3 sm:px-4 sm:py-4"><p title="{{ $task->title }}" class="max-w-full truncate font-semibold text-slate-900">{{ $task->title }}</p><p title="{{ $task->project->title }}" class="mt-0.5 max-w-full truncate text-[10px] text-slate-500 sm:text-xs">{{ $task->type === 'new_program' ? 'Proyek baru' : 'Modifikasi' }} Â· {{ $task->project->title }}</p></td>
+                            <tr x-data="{ detailOpen: false, trackingOpen: false }" x-on:keydown.escape.window="detailOpen = false; trackingOpen = false" class="transition hover:bg-sky-50/60"><td class="px-2 py-3 sm:px-4 sm:py-4"><p title="{{ $task->title }}" class="max-w-full truncate font-semibold text-slate-900">{{ $task->title }}</p><p title="{{ $task->project->title }}" class="mt-0.5 max-w-full truncate text-[10px] text-slate-500 sm:text-xs">{{ $task->type === 'new_program' ? 'Proyek baru' : 'Modifikasi' }} · {{ $task->project->title }}</p></td>
                                 <td class="break-words pl-5 pr-0 py-3 sm:pl-5 sm:pr-4 sm:py-4">@if ($task->status === 'completed')<span class="rounded-full bg-emerald-50 px-1.5 py-1 text-[9px] sm:px-3 sm:text-xs font-semibold text-emerald-700">Selesai</span>@elseif ($task->status === 'in_review')<span class="rounded-full bg-violet-50 px-1.5 py-1 text-[9px] sm:px-3 sm:text-xs font-semibold text-violet-700">Sedang Diperiksa</span>@elseif ($task->staff)<span class="rounded-full bg-blue-50 px-1.5 py-1 text-[9px] sm:px-3 sm:text-xs font-semibold text-blue-700">Progress</span>@else<span class="rounded-full bg-amber-50 px-1.5 py-1 text-[9px] sm:px-3 sm:text-xs font-semibold text-amber-800">Pending</span>@endif</td>
                                 @php($estimate = $estimates[$task->id])
                                 <td class="break-words pl-5 pr-0 py-3 align-top text-[10px] text-gray-700 sm:pl-5 sm:pr-4 sm:py-4 sm:text-sm">
@@ -33,10 +33,10 @@
                                         <p class="text-xl font-semibold text-violet-700" title="Waktu pemeriksaan tidak ditentukan">~</p>
                                         <p class="mt-1 text-xs text-violet-700">Menunggu pemeriksaan</p>
                                     @else
-                                        <p class="font-semibold">{{ number_format($estimate['min_hours'], 0, ',', '.') }}@if ($estimate['max_hours'] > $estimate['min_hours'])â€“{{ number_format($estimate['max_hours'], 0, ',', '.') }}@endif jam</p>
+                                        <p class="font-semibold">{{ number_format($estimate['min_hours'], 0, ',', '.') }}@if ($estimate['max_hours'] > $estimate['min_hours'])-{{ number_format($estimate['max_hours'], 0, ',', '.') }}@endif jam</p>
                                     @endif
                                     @if ($task->status !== 'in_review' && $estimate['min_end_date'])
-                                        <p class="mt-1 text-xs text-gray-500">{{ $estimate['min_end_date']->format('d/m/Y') }}@if ($estimate['max_end_date'] && ! $estimate['max_end_date']->equalTo($estimate['min_end_date'])) â€“ {{ $estimate['max_end_date']->format('d/m/Y') }}@endif</p>
+                                        <p class="mt-1 text-xs text-gray-500">{{ $estimate['min_end_date']->format('d/m/Y') }}@if ($estimate['max_end_date'] && ! $estimate['max_end_date']->equalTo($estimate['min_end_date'])) - {{ $estimate['max_end_date']->format('d/m/Y') }}@endif</p>
                                     @elseif ($estimate['staff_count'] === 0)
                                         <p class="mt-1 text-xs text-amber-700">Belum ada staff untuk kategori ini</p>
                                     @endif
@@ -62,8 +62,8 @@
                                     <div x-cloak x-show="trackingOpen" x-transition.opacity x-on:click.self="trackingOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="tracking-title-{{ $task->id }}">
                                         <section x-show="trackingOpen" x-transition class="max-h-[88vh] w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
                                             <header class="flex min-w-0 items-start justify-between gap-4 border-b border-gray-200 p-5 sm:p-6">
-                                                <div class="min-w-0 flex-1 text-left"><p class="text-xs font-semibold uppercase tracking-wide text-sky-600">Tracking pekerjaan</p><h2 id="tracking-title-{{ $task->id }}" class="mt-1 break-words text-left font-bold text-slate-900 [overflow-wrap:anywhere]">{{ $task->title }}</h2><p class="mt-1 break-words text-sm text-slate-500 [overflow-wrap:anywhere]">{{ $task->project->title }} Â· Staff {{ $task->staff?->name ?? 'Belum ditugaskan' }}</p></div>
-                                                <button type="button" x-ref="trackingClose" x-on:click="trackingOpen = false" aria-label="Tutup tracking" class="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800">âœ•</button>
+                                                <div class="min-w-0 flex-1 text-left"><p class="text-xs font-semibold uppercase tracking-wide text-sky-600">Tracking pekerjaan</p><h2 id="tracking-title-{{ $task->id }}" class="mt-1 break-words text-left font-bold text-slate-900 [overflow-wrap:anywhere]">{{ $task->title }}</h2><p class="mt-1 break-words text-sm text-slate-500 [overflow-wrap:anywhere]">{{ $task->project->title }} · Staff {{ $task->staff?->name ?? 'Belum ditugaskan' }}</p></div>
+                                                <button type="button" x-ref="trackingClose" x-on:click="trackingOpen = false" aria-label="Tutup tracking" class="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-sky-50 hover:text-slate-800">&#10005;</button>
                                             </header>
                                             <div class="max-h-[calc(88vh-6rem)] overflow-y-auto p-5 sm:p-6">
                                                 <ol class="space-y-5">
@@ -87,7 +87,7 @@
                         @empty <tr><td colspan="5" class="px-5 py-12 text-center text-gray-500">Belum ada pengajuan. Buka menu Form untuk membuat pengajuan.</td></tr> @endforelse
                     </tbody>
                 </table></div>
-                <div class="flex flex-col gap-3 border-t border-sky-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $tasks->firstItem() ?? 0 }}â€“{{ $tasks->lastItem() ?? 0 }} dari {{ $tasks->total() }} pengajuan</p>{{ $tasks->links() }}</div>
+                <div class="flex flex-col gap-3 border-t border-sky-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $tasks->firstItem() ?? 0 }}-{{ $tasks->lastItem() ?? 0 }} dari {{ $tasks->total() }} pengajuan</p>{{ $tasks->links() }}</div>
             </div>
         </section>
             </div>
