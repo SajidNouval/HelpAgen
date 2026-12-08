@@ -7,20 +7,30 @@ use App\Models\Task;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ModuleDocumentController extends Controller
 {
     public function index(Request $request): View
     {
+        $search = trim((string) $request->query('q', ''));
         $documents = ModuleDocument::query()
             ->with('uploader')
             ->when($request->user()->role !== 'admin', fn ($query) => $query->where('user_id', $request->user()->id))
+            ->when($search !== '', function ($query) use ($search, $request): void {
+                $query->where(function ($query) use ($search, $request): void {
+                    $query->where('title', 'like', '%'.$search.'%')
+                        ->orWhere('original_name', 'like', '%'.$search.'%');
+                    if ($request->user()->role === 'admin') {
+                        $query->orWhereHas('uploader', fn ($uploader) => $uploader->where('name', 'like', '%'.$search.'%'));
+                    }
+                });
+            })
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('module-documents.index', compact('documents'));
+        return view('module-documents.index', compact('documents', 'search'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -46,13 +56,6 @@ class ModuleDocumentController extends Controller
         ]);
 
         return to_route('module-documents.index')->with('success', 'Modul PDF berhasil diunggah.');
-    }
-
-    public function edit(Request $request, ModuleDocument $moduleDocument): View
-    {
-        $this->authorizeDocument($request, $moduleDocument);
-
-        return view('module-documents.edit', compact('moduleDocument'));
     }
 
     public function update(Request $request, ModuleDocument $moduleDocument): RedirectResponse

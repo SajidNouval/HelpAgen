@@ -20,7 +20,6 @@ Route::middleware('auth')->group(function () {
     Route::prefix('module-input')->name('module-documents.')->middleware('role:admin,staff,customer')->group(function () {
         Route::get('/', [ModuleDocumentController::class, 'index'])->name('index');
         Route::post('/', [ModuleDocumentController::class, 'store'])->name('store');
-        Route::get('/{moduleDocument}/edit', [ModuleDocumentController::class, 'edit'])->name('edit');
         Route::put('/{moduleDocument}', [ModuleDocumentController::class, 'update'])->name('update');
         Route::delete('/{moduleDocument}', [ModuleDocumentController::class, 'destroy'])->name('destroy');
         Route::get('/{moduleDocument}/file', [ModuleDocumentController::class, 'show'])->name('show');
