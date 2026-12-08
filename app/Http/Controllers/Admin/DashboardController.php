@@ -25,6 +25,13 @@ class DashboardController extends Controller
                 ->limit(5)
                 ->get(),
             'staffCount' => User::query()->where('role', 'staff')->count(),
+            'staffMembers' => User::query()
+                ->where('role', 'staff')
+                ->with('categories')
+                ->withCount(['assignedTasks as active_tasks_count' => fn ($query) => $query->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS])])
+                ->withSum(['assignedTasks as active_queue_hours' => fn ($query) => $query->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS])], 'remaining_hours')
+                ->orderBy('name')
+                ->get(),
             'customerCount' => User::query()->where('role', 'customer')->count(),
             'projectCount' => Project::query()->count(),
             'categoryCount' => Category::query()->count(),

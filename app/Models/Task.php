@@ -18,7 +18,7 @@ class Task extends Model
     public const STATUS_COMPLETED = 'completed';
 
     protected $fillable = [
-        'project_id', 'category_id', 'module_id', 'staff_id', 'type', 'classification', 'title', 'description',
+        'project_id', 'category_id', 'module_id', 'module_document_id', 'staff_id', 'type', 'classification', 'title', 'description',
         'estimated_hours', 'actual_hours', 'remaining_hours', 'start_date', 'estimated_end_date', 'status', 'submission_token', 'priority',
         'requester_name', 'requester_email', 'requester_phone', 'requester_unit', 'request_kind', 'desired_completion_date',
         'background', 'current_condition', 'expected_change', 'unit_benefit', 'target_impact', 'urgent_reason',
@@ -100,6 +100,11 @@ class Task extends Model
     public function module(): BelongsTo
     {
         return $this->belongsTo(Module::class);
+    }
+
+    public function moduleDocument(): BelongsTo
+    {
+        return $this->belongsTo(ModuleDocument::class);
     }
 
     public function staff(): BelongsTo

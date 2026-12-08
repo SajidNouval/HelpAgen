@@ -4,7 +4,8 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
-use App\Models\Module;
+use App\Models\ClassificationEstimate;
+use App\Models\ModuleDocument;
 use App\Models\Project;
 use App\Models\Task;
 use App\Services\TaskActivityLogger;
@@ -33,15 +34,17 @@ class CustomerRequestController extends Controller
 
             return [$category->id => [
                 'minor' => $format($calculator->previewCategoryEstimate($category, 'minor')),
-                'major' => $format($calculator->previewCategoryEstimate($category, 'major')),
+                'standar' => $format($calculator->previewCategoryEstimate($category, 'standar')),
+                'besar' => $format($calculator->previewCategoryEstimate($category, 'besar')),
             ]];
         });
 
         return view('customer.form', [
             'categories' => $categories,
-            'modules' => Module::query()->orderBy('name')->get(),
+            'modules' => ModuleDocument::query()->where('user_id', $request->user()->id)->orderBy('title')->get(),
             'projects' => $request->user()->customerProjects()->where('status', 'completed')->with('category')->orderBy('title')->get(),
             'estimates' => $estimates,
+            'classificationHours' => ClassificationEstimate::hoursMap(),
             'submissionToken' => old('_submission_token', (string) Str::uuid()),
         ]);
     }
@@ -62,9 +65,9 @@ class CustomerRequestController extends Controller
                 }
             }],
             'category_id' => [Rule::requiredIf($request->input('application') === 'new'), 'nullable', 'exists:categories,id'],
-            'module_id' => ['nullable', 'exists:modules,id'],
+            'module_document_id' => ['nullable', Rule::exists('module_documents', 'id')->where('user_id', $customerId)],
             'title' => ['required', 'string', 'max:255'],
-            'classification' => ['required', Rule::in(['minor', 'major'])],
+            'classification' => ['required', Rule::in(['minor', 'standar', 'besar'])],
             'background' => ['required', 'string', 'max:10000'],
             'current_condition' => ['required', 'string', 'max:10000'],
             'expected_change' => ['required', 'string', 'max:10000'],
@@ -83,7 +86,7 @@ class CustomerRequestController extends Controller
             'requester_unit.required' => 'Unit kerja wajib diisi.',
             'category_id.required' => 'Pilih kategori layanan untuk proyek baru.',
             'title.required' => 'Judul wajib diisi.',
-            'classification.required' => 'Pilih klasifikasi Minor atau Major.',
+            'classification.required' => 'Pilih klasifikasi tugas.',
             'background.required' => 'Latar belakang wajib diisi.',
             'current_condition.required' => 'Kondisi saat ini wajib diisi.',
             'expected_change.required' => 'Perubahan yang diharapkan wajib diisi.',
@@ -123,7 +126,7 @@ class CustomerRequestController extends Controller
             $hours = $calculator->hoursForClassification($validated['classification']);
             $task = $project->tasks()->create([
                 'category_id' => $category->id,
-                'module_id' => $validated['module_id'] ?? null,
+                'module_document_id' => $validated['module_document_id'] ?? null,
                 'type' => $isNew ? 'new_program' : 'modification',
                 'classification' => $validated['classification'],
                 'title' => $validated['title'],
@@ -168,7 +171,7 @@ class CustomerRequestController extends Controller
 
         $tasks = Task::query()
             ->whereHas('project', fn ($query) => $query->where('customer_id', $customer->id))
-            ->with(['project.customer', 'category', 'module', 'staff', 'activityLogs.actor'])
+            ->with(['project.customer', 'category', 'module', 'moduleDocument', 'staff', 'activityLogs.actor'])
             ->when(in_array($status, [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED], true), fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {

@@ -4,5 +4,6 @@
         <a href="{{ route('staff.dashboard') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('staff.dashboard'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('staff.dashboard')])>Dashboard</a>
         <a href="{{ route('staff.tasks.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('staff.tasks.index'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('staff.tasks.index')])>TASK</a>
         <a href="{{ route('staff.progress.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('staff.progress.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('staff.progress.*')])>PROGRESS</a>
+        <a href="{{ route('module-documents.index') }}" @class(['text-sm font-semibold uppercase tracking-wide transition-colors focus:outline-none focus-visible:underline', 'text-slate-950' => request()->routeIs('module-documents.*'), 'text-slate-500 hover:text-slate-950' => ! request()->routeIs('module-documents.*')])>Input Modul</a>
     </nav>
 </aside>

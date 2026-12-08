@@ -1,13 +1,14 @@
 <?php
 
-use App\Http\Controllers\Admin\CapacityController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\HolidayController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\TaskAssignmentController;
+use App\Http\Controllers\Admin\WorkHourController;
 use App\Http\Controllers\Customer\CustomerRequestController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ModuleDocumentController;
 use App\Http\Controllers\Staff\TaskController as StaffTaskController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,15 @@ Route::get('/', function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::prefix('module-input')->name('module-documents.')->middleware('role:admin,staff,customer')->group(function () {
+        Route::get('/', [ModuleDocumentController::class, 'index'])->name('index');
+        Route::post('/', [ModuleDocumentController::class, 'store'])->name('store');
+        Route::get('/{moduleDocument}/edit', [ModuleDocumentController::class, 'edit'])->name('edit');
+        Route::put('/{moduleDocument}', [ModuleDocumentController::class, 'update'])->name('update');
+        Route::delete('/{moduleDocument}', [ModuleDocumentController::class, 'destroy'])->name('destroy');
+        Route::get('/{moduleDocument}/file', [ModuleDocumentController::class, 'show'])->name('show');
+    });
+
     Route::get('/dashboard', function () {
         return match (auth()->user()->role) {
             'admin' => redirect()->route('admin.dashboard'),
@@ -37,10 +47,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
     Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
     Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
-    Route::get('/modules', [\App\Http\Controllers\Admin\ModuleController::class, 'index'])->name('modules.index');
-    Route::post('/modules', [\App\Http\Controllers\Admin\ModuleController::class, 'store'])->name('modules.store');
-    Route::delete('/modules/{module}', [\App\Http\Controllers\Admin\ModuleController::class, 'destroy'])->name('modules.destroy');
-
     Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
     Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
     Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update');
@@ -52,7 +58,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:admin'])->grou
     Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
     Route::post('/holidays/sync', [HolidayController::class, 'sync'])->name('holidays.sync');
 
-    Route::get('/capacity', [CapacityController::class, 'index'])->name('capacity.index');
+    Route::get('/work-hours', [WorkHourController::class, 'index'])->name('work-hours.index');
+    Route::put('/work-hours', [WorkHourController::class, 'update'])->name('work-hours.update');
     Route::get('/tasks', [TaskAssignmentController::class, 'index'])->name('tasks.index');
     Route::get('/tasks/{task}/preview', [TaskAssignmentController::class, 'preview'])->name('tasks.preview');
     Route::post('/tasks/{task}/assign', [TaskAssignmentController::class, 'assign'])->name('tasks.assign');

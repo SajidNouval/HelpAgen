@@ -8,10 +8,11 @@
                 <nav class="mt-4 flex flex-col items-start gap-4" aria-label="Menu customer">
                     <a href="{{ route('customer.dashboard') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Dashboard</a>
                     <a href="{{ route('customer.form') }}" aria-current="page" class="text-sm font-semibold uppercase tracking-wide text-sky-700">Form</a>
+                    <a href="{{ route('module-documents.index') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Input Modul</a>
                 </nav>
             </aside>
             @php
-                $formStep = $errors->hasAny(['request_kind', 'requester_name', 'requester_email', 'requester_phone', 'requester_unit', 'application', 'category_id', 'module_id']) ? 1
+                $formStep = $errors->hasAny(['request_kind', 'requester_name', 'requester_email', 'requester_phone', 'requester_unit', 'application', 'category_id', 'module_document_id']) ? 1
                     : ($errors->hasAny(['title', 'classification', 'background', 'current_condition', 'expected_change', 'unit_benefit']) ? 2
                         : ($errors->hasAny(['priority', 'desired_completion_date', 'target_impact', 'urgent_reason']) ? 3
                             : ($errors->has('confirmation') ? 4 : 1)));
@@ -23,6 +24,21 @@
                 categoryId: @js((string) old('category_id', '')),
                 classification: @js(old('classification', 'minor')),
                 estimates: @js($estimates),
+                classificationHours: @js($classificationHours),
+                formatDuration(value) {
+                    const total = Number(value) || 0;
+                    const days = Math.floor(total / 8);
+                    const remainder = Math.round((total - days * 8) * 100) / 100;
+                    const format = number => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(number);
+                    if (days && remainder) return `${format(days)} hari kerja ${format(remainder)} jam`;
+                    if (days) return `${format(days)} hari kerja`;
+                    return `${format(remainder)} jam`;
+                },
+                classificationSummary(value) {
+                    const hours = Number(value) || 0;
+                    const formatted = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(hours);
+                    return `${this.formatDuration(hours)} / ${formatted} jam`;
+                },
                 projects: @js($projects->mapWithKeys(fn($project) => [$project->id => ['category_id' => $project->category_id, 'category_name' => $project->category->name]])),
                 next() { const panel = this.$refs.form.querySelector(`[data-step-panel='${this.step}']`); const fields = [...panel.querySelectorAll('input,select,textarea')].filter(field => !field.disabled && field.offsetParent !== null); for (const field of fields) { if (field.checkValidity && !field.checkValidity()) { field.reportValidity(); return; } } this.step = Math.min(4, this.step + 1); window.scrollTo({top: 0, behavior: 'smooth'}); },
                 previous() { this.step = Math.max(1, this.step - 1); window.scrollTo({top: 0, behavior: 'smooth'}); },
@@ -33,13 +49,16 @@
                     const min = Number(estimate.min_hours);
                     const max = Number(estimate.max_hours);
                     const format = value => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
-                    const hours = min === max ? `${format(min)} jam` : `${format(min)}–${format(max)} jam`;
                     const dates = !estimate.min_end_date
                         ? 'Belum ada staff kategori ini'
                         : (estimate.min_end_date === estimate.max_end_date || !estimate.max_end_date
                             ? estimate.min_end_date
-                            : `${estimate.min_end_date} – ${estimate.max_end_date}`);
-                    return `Beban antrean: ${hours}. Perkiraan selesai: ${dates}.`;
+                            : `${estimate.min_end_date} - ${estimate.max_end_date}`);
+                    const hours = min === max ? `${format(min)}` : `${format(min)} - ${format(max)}`;
+                    const duration = min === max
+                        ? this.formatDuration(min)
+                        : `${this.formatDuration(min)} - ${this.formatDuration(max)}`;
+                    return `${dates}\nEstimasi ${duration}\nEstimasi ${hours} jam kerja`;
                 }
             }">
                 <div class="mb-5"><p class="text-sm font-medium text-sky-600">Pengajuan kebutuhan aplikasi</p><h2 class="mt-1 text-xl font-bold text-slate-900">Form Pengajuan</h2></div>
@@ -72,14 +91,14 @@
                                 <input type="text" :value="projects[application]?.category_name || ''" readonly class="mt-1 w-full rounded-xl border-slate-300 bg-slate-50 text-slate-500">
                             </label>
                             <label class="text-sm font-medium text-slate-700 sm:col-span-2">Modul
-                                <select name="module_id" class="mt-1 w-full rounded-xl border-slate-300"><option value="">Tidak ada</option>@foreach ($modules as $module)<option value="{{ $module->id }}" @selected(old('module_id') == $module->id)>{{ $module->name }}</option>@endforeach</select>
+                                <select name="module_document_id" class="mt-1 w-full rounded-xl border-slate-300"><option value="">Tidak ada</option>@foreach ($modules as $module)<option value="{{ $module->id }}" @selected(old('module_document_id') == $module->id)>{{ $module->title }}</option>@endforeach</select>
                             </label>
                         </div>
                     </section>
                     <section data-step-panel="2" x-show="step === 2" x-cloak class="space-y-5">
                         <div><h3 class="text-lg font-bold text-slate-900">Kebutuhan</h3><p class="mt-1 text-sm text-slate-500">Jelaskan perubahan yang dibutuhkan.</p></div>
                         <label class="block text-sm font-medium text-slate-700">Judul<input name="title" value="{{ old('title') }}" required maxlength="255" class="mt-1 w-full rounded-xl border-slate-300"></label>
-                        <fieldset><legend class="mb-2 text-sm font-semibold text-slate-700">Klasifikasi</legend><div class="grid gap-3 sm:grid-cols-2"><label class="flex gap-3 rounded-xl border p-4 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50"><input type="radio" name="classification" value="minor" x-model="classification" required><span><b>Minor</b><small class="block text-slate-500">Estimasi dasar 80 jam</small></span></label><label class="flex gap-3 rounded-xl border p-4 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50"><input type="radio" name="classification" value="major" x-model="classification" required><span><b>Major</b><small class="block text-slate-500">Estimasi dasar 240 jam</small></span></label></div></fieldset>
+                    <fieldset><legend class="mb-2 text-sm font-semibold text-slate-700">Klasifikasi</legend><div class="grid gap-3 sm:grid-cols-3"><label class="flex gap-3 rounded-xl border p-4 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50"><input type="radio" name="classification" value="minor" x-model="classification" required><span><b>Minor</b><small class="block text-slate-500" x-text="classificationSummary(classificationHours.minor)"></small></span></label><label class="flex gap-3 rounded-xl border p-4 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50"><input type="radio" name="classification" value="standar" x-model="classification" required><span><b>Standar</b><small class="block text-slate-500" x-text="classificationSummary(classificationHours.standar)"></small></span></label><label class="flex gap-3 rounded-xl border p-4 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50"><input type="radio" name="classification" value="besar" x-model="classification" required><span><b>Besar</b><small class="block text-slate-500" x-text="classificationSummary(classificationHours.besar)"></small></span></label></div></fieldset>
                         @foreach (['background' => 'Latar belakang', 'current_condition' => 'Kondisi saat ini', 'expected_change' => 'Perubahan yang diharapkan', 'unit_benefit' => 'Manfaat bagi unit kerja'] as $name => $label)
                             <label class="block text-sm font-medium text-slate-700">{{ $label }}<textarea name="{{ $name }}" required rows="3" maxlength="10000" class="mt-1 w-full rounded-xl border-slate-300">{{ old($name) }}</textarea></label>
                         @endforeach
@@ -88,7 +107,7 @@
                         <div><h3 class="text-lg font-bold text-slate-900">Jadwal</h3><p class="mt-1 text-sm text-slate-500">Tentukan tingkat kebutuhan dan target penyelesaian.</p></div>
                         <label class="block text-sm font-medium text-slate-700">Tingkat kebutuhan<select name="priority" required class="mt-1 w-full rounded-xl border-slate-300"><option value="low" @selected(old('priority', 'low') === 'low')>Reguler</option><option value="medium" @selected(old('priority') === 'medium')>Mendesak</option><option value="high" @selected(old('priority') === 'high')>Sangat mendesak</option></select></label>
                         <label class="block text-sm font-medium text-slate-700">Tanggal penyelesaian yang diharapkan<input type="date" name="desired_completion_date" value="{{ old('desired_completion_date') }}" min="{{ now()->toDateString() }}" required class="mt-1 w-full rounded-xl border-slate-300"></label>
-                        <div x-show="selectedCategory && estimates[selectedCategory]" class="rounded-xl border border-sky-200 bg-sky-50 p-4"><h4 class="font-semibold text-sky-800">Estimasi saat ini</h4><p class="mt-1 text-sm text-slate-700" x-text="estimateSummary()"></p></div>
+                        <div x-show="selectedCategory && estimates[selectedCategory]" class="rounded-xl border border-sky-200 bg-sky-50 p-4"><h4 class="font-semibold text-sky-800">Estimasi saat ini</h4><p class="mt-1 whitespace-pre-line text-sm text-slate-700" x-text="estimateSummary()"></p></div>
                         <label class="block text-sm font-medium text-slate-700">Dampak apabila target tidak terpenuhi<textarea name="target_impact" required rows="3" maxlength="10000" class="mt-1 w-full rounded-xl border-slate-300">{{ old('target_impact') }}</textarea></label>
                         <label x-show="requestKind === 'urgent'" class="block text-sm font-medium text-slate-700">Dasar kebutuhan mendesak<textarea name="urgent_reason" :required="requestKind === 'urgent'" rows="3" maxlength="10000" class="mt-1 w-full rounded-xl border-slate-300">{{ old('urgent_reason') }}</textarea></label>
                     </section>

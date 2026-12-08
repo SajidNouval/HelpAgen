@@ -45,7 +45,7 @@ class TaskController extends Controller
         $incomingTasks = Task::query()
             ->whereIn('category_id', $categoryIds)
             ->where('status', Task::STATUS_PENDING)
-            ->with(['project.customer', 'category', 'module', 'staff'])
+            ->with(['project.customer', 'category', 'module', 'moduleDocument', 'staff'])
             ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
             ->when($requestKind !== '', fn ($query) => $query->where('request_kind', $requestKind))
             ->when($search !== '', function ($query) use ($search): void {
@@ -86,7 +86,7 @@ class TaskController extends Controller
         $requestKind = in_array($request->query('request_kind'), ['regular', 'urgent'], true) ? $request->query('request_kind') : '';
         $staffTasks = Task::query()
             ->where('staff_id', $staff->id)
-            ->with(['project.customer', 'category', 'module', 'staff', 'activityLogs.actor'])
+            ->with(['project.customer', 'category', 'module', 'moduleDocument', 'staff', 'activityLogs.actor'])
             ->when(in_array($status, $statuses, true), fn ($query) => $query->where('status', $status))
             ->when($priority !== '', fn ($query) => $query->where('priority', $priority))
             ->when($requestKind !== '', fn ($query) => $query->where('request_kind', $requestKind))

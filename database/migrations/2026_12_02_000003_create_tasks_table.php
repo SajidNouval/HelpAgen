@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignId('category_id')->constrained()->restrictOnDelete();
             $table->foreignId('staff_id')->nullable()->constrained('users')->nullOnDelete();
             $table->enum('type', ['new_program', 'modification']);
-            $table->enum('classification', ['minor', 'major']);
+            $table->enum('classification', ['minor', 'standar', 'besar']);
             $table->string('title');
             $table->text('description')->nullable();
             $table->decimal('estimated_hours', 8, 2);

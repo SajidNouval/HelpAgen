@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Holiday;
 use App\Models\Category;
+use App\Models\ClassificationEstimate;
 use App\Models\Task;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -13,18 +14,14 @@ use Illuminate\Support\Facades\DB;
 
 class WorkHourCalculator
 {
-    private const CLASSIFICATION_HOURS = [
-        'minor' => 80.0,
-        'major' => 240.0,
-    ];
-
     public function hoursForClassification(string $classification): float
     {
-        if (! isset(self::CLASSIFICATION_HOURS[$classification])) {
+        $hours = ClassificationEstimate::hoursMap();
+        if (! isset($hours[$classification])) {
             throw new InvalidArgumentException("Klasifikasi tugas tidak valid: {$classification}.");
         }
 
-        return self::CLASSIFICATION_HOURS[$classification];
+        return $hours[$classification];
     }
 
     /**

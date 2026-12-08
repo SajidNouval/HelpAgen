@@ -8,6 +8,7 @@
                 <nav class="mt-4 flex flex-col items-start gap-4" aria-label="Menu customer">
                     <a href="{{ route('customer.dashboard') }}" aria-current="page" class="text-sm font-semibold uppercase tracking-wide text-sky-700">Dashboard</a>
                     <a href="{{ route('customer.form') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 transition-colors hover:text-slate-950">Form</a>
+                    <a href="{{ route('module-documents.index') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 transition-colors hover:text-slate-950">Input Modul</a>
                 </nav>
             </aside>
             <div class="min-w-0 lg:col-span-3">

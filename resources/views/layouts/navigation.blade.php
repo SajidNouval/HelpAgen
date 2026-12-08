@@ -11,7 +11,6 @@
                         <a href="{{ route('admin.staff.index') }}">Staff</a>
                         <a href="{{ route('admin.categories.index') }}">Kategori</a>
                         <a href="{{ route('admin.holidays.index') }}">Holidays</a>
-                        <a href="{{ route('admin.capacity.index') }}">Kapasitas</a>
                     @elseif (Auth::user()->role === 'staff')
                         <a href="{{ route('staff.dashboard') }}" class="hidden">Antrean Tugas</a>
                     @else
@@ -37,7 +36,6 @@
                 <a class="block py-1" href="{{ route('admin.staff.index') }}">Staff</a>
                 <a class="block py-1" href="{{ route('admin.categories.index') }}">Kategori</a>
                 <a class="block py-1" href="{{ route('admin.holidays.index') }}">Holidays</a>
-                <a class="block py-1" href="{{ route('admin.capacity.index') }}">Kapasitas</a>
             @elseif (Auth::user()->role === 'staff')
                 <a class="block py-1" href="{{ route('staff.dashboard') }}">Antrean Tugas</a>
             @else

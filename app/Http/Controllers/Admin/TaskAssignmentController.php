@@ -24,7 +24,7 @@ class TaskAssignmentController extends Controller
         $sort = $request->query('sort', 'newest') === 'oldest' ? 'oldest' : 'newest';
 
         $tasks = Task::query()
-            ->with(['project.customer', 'category', 'module', 'staff', 'activityLogs.actor'])
+            ->with(['project.customer', 'category', 'module', 'moduleDocument', 'staff', 'activityLogs.actor'])
             ->when(in_array($status, [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS, Task::STATUS_IN_REVIEW, Task::STATUS_COMPLETED], true), fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
@@ -57,7 +57,7 @@ class TaskAssignmentController extends Controller
     {
         $validated = $request->validate([
             'staff_id' => ['required', 'exists:users,id'],
-            'classification' => ['nullable', Rule::in(['minor', 'major'])],
+            'classification' => ['nullable', Rule::in(['minor', 'standar', 'besar'])],
         ]);
         $staff = User::query()
             ->where('role', 'staff')
@@ -77,12 +77,12 @@ class TaskAssignmentController extends Controller
     {
         $validated = $request->validate([
             'staff_id' => ['required', Rule::exists('users', 'id')->where('role', 'staff')],
-            'classification' => ['required', Rule::in(['minor', 'major'])],
+            'classification' => ['required', Rule::in(['minor', 'standar', 'besar'])],
         ], [
             'staff_id.required' => 'Pilih staff untuk tugas ini.',
             'staff_id.exists' => 'Pilih staff dengan spesialisasi kategori yang sesuai.',
             'classification.required' => 'Pilih klasifikasi tugas.',
-            'classification.in' => 'Klasifikasi harus Minor atau Major.',
+            'classification.in' => 'Pilih klasifikasi yang tersedia.',
         ]);
 
         DB::transaction(function () use ($task, $validated, $request, $activityLogger): void {
