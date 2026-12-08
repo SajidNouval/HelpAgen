@@ -13,7 +13,7 @@
                     <h2 class="text-xs font-bold tracking-[0.16em] text-slate-400">MENU</h2>
                     <nav class="mt-4 flex flex-col items-start gap-4" aria-label="Menu customer">
                         <a href="{{ route('customer.dashboard') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Dashboard</a>
-                        <a href="{{ route('customer.form') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Form</a>
+                        <a href="{{ route('customer.form') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Layanan Pengembangan Aplikasi</a>
                         <a href="{{ route('module-documents.index') }}" aria-current="page" class="text-sm font-semibold uppercase tracking-wide text-indigo-700">Input Modul</a>
                     </nav>
                 </aside>
@@ -33,7 +33,7 @@
                     <div class="overflow-x-auto"><table class="w-full min-w-0 table-fixed divide-y divide-indigo-100 text-left text-xs sm:text-sm">
                         <thead class="bg-indigo-50 text-[9px] uppercase tracking-wide text-slate-500 sm:text-xs"><tr><th class="{{ auth()->user()->role === 'admin' ? 'w-[23%]' : 'w-[28%]' }} px-2 py-3 sm:px-4">Nama Modul</th>@if (auth()->user()->role === 'admin')<th class="w-[18%] px-1 py-3 sm:px-3">Pengunggah</th>@endif<th class="{{ auth()->user()->role === 'admin' ? 'w-[23%]' : 'w-[34%]' }} px-1 py-3 sm:px-3">File PDF</th><th class="{{ auth()->user()->role === 'admin' ? 'w-[14%]' : 'w-[16%]' }} px-1 py-3 sm:px-3">Tanggal</th><th class="w-[22%] px-1 py-3 text-right sm:px-3">Aksi</th></tr></thead>
                         <tbody class="divide-y divide-indigo-50">
-                            @forelse ($documents as $document)
+                            @foreach ($documents as $document)
                                 @php($editingThisDocument = (string) old('_document_id') === (string) $document->id)
                                 <tr x-data="{ editOpen: @js($errors->any() && $editingThisDocument), deleteOpen: false }" x-on:keydown.escape.window="editOpen = false; deleteOpen = false" class="hover:bg-indigo-50/50">
                                     <td class="break-words px-2 py-3 font-semibold text-slate-900 sm:px-4 sm:py-4">{{ $document->title }}</td>
@@ -53,9 +53,13 @@
                                             <section x-show="editOpen" x-transition class="w-full max-w-xl rounded-2xl bg-white shadow-2xl">
                                                 <header class="border-b border-indigo-100 p-5 sm:p-6"><p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Dokumen</p><h2 id="edit-module-title-{{ $document->id }}" class="mt-1 text-lg font-bold text-slate-900">Edit / Ganti Modul</h2></header>
                                                 <form method="POST" action="{{ route('module-documents.update', $document) }}" enctype="multipart/form-data" class="grid gap-4 p-5 sm:p-6">@csrf @method('PUT')<input type="hidden" name="_document_id" value="{{ $document->id }}">
-                                                    <label class="text-sm font-medium text-slate-700">Nama modul<input name="title" value="{{ $editingThisDocument ? old('title', $document->title) : $document->title }}" required maxlength="255" class="mt-1 w-full rounded-lg border-gray-300">@if ($editingThisDocument)@error('title')<span class="mt-1 block text-sm text-rose-600">{{ $message }}</span>@enderror@endif</label>
+                                                    <label class="text-sm font-medium text-slate-700">Nama modul<input name="title" value="{{ $editingThisDocument ? old('title', $document->title) : $document->title }}" required maxlength="255" class="mt-1 w-full rounded-lg border-gray-300">
+                                                        @if ($editingThisDocument && $errors->has('title'))<span class="mt-1 block text-sm text-rose-600">{{ $errors->first('title') }}</span>@endif
+                                                    </label>
                                                     <p class="text-sm text-slate-600">File saat ini: <a href="{{ route('module-documents.show', $document) }}" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline">{{ $document->original_name }}</a></p>
-                                                    <label class="text-sm font-medium text-slate-700">Ganti file PDF (opsional, maksimal 20 MB)<input type="file" name="file" accept="application/pdf,.pdf" class="mt-1 block w-full rounded-lg border border-slate-300 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2">@if ($editingThisDocument)@error('file')<span class="mt-1 block text-sm text-rose-600">{{ $message }}</span>@enderror@endif</label>
+                                                    <label class="text-sm font-medium text-slate-700">Ganti file PDF (opsional, maksimal 20 MB)<input type="file" name="file" accept="application/pdf,.pdf" class="mt-1 block w-full rounded-lg border border-slate-300 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2">
+                                                        @if ($editingThisDocument && $errors->has('file'))<span class="mt-1 block text-sm text-rose-600">{{ $errors->first('file') }}</span>@endif
+                                                    </label>
                                                     <div class="flex justify-end gap-3 border-t border-indigo-100 pt-4"><button type="button" x-on:click="editOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Simpan Perubahan</button></div>
                                                 </form>
                                             </section>
@@ -66,9 +70,10 @@
                                     @endif
                                     </td>
                                 </tr>
-                            @empty
+                            @endforeach
+                            @if ($documents->isEmpty())
                                 <tr><td colspan="{{ auth()->user()->role === 'admin' ? 5 : 4 }}" class="px-5 py-12 text-center text-slate-500">Belum ada modul yang sesuai pencarian.</td></tr>
-                            @endforelse
+                            @endif
                         </tbody>
                     </table></div>
                     <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $documents->firstItem() ?? 0 }}–{{ $documents->lastItem() ?? 0 }} dari {{ $documents->total() }} modul</p>{{ $documents->links() }}</div>
@@ -78,8 +83,12 @@
                     <section x-show="addOpen" x-transition class="w-full max-w-xl rounded-2xl bg-white shadow-2xl">
                         <header class="border-b border-indigo-100 p-5 sm:p-6"><p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Dokumen</p><h2 id="add-module-title" class="mt-1 text-lg font-bold text-slate-900">Tambah Modul PDF</h2></header>
                         <form method="POST" action="{{ route('module-documents.store') }}" enctype="multipart/form-data" class="grid gap-4 p-5 sm:p-6">@csrf
-                            <label class="text-sm font-medium text-slate-700">Nama modul<input name="title" value="{{ old('title') }}" required maxlength="255" placeholder="Masukkan nama modul" class="mt-1 w-full rounded-lg border-gray-300">@if (old('_document_id') === null)@error('title')<span class="mt-1 block text-sm text-rose-600">{{ $message }}</span>@enderror@endif</label>
-                            <label class="text-sm font-medium text-slate-700">File modul (PDF, maksimal 20 MB)<input type="file" name="file" accept="application/pdf,.pdf" required class="mt-1 block w-full rounded-lg border border-slate-300 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2">@if (old('_document_id') === null)@error('file')<span class="mt-1 block text-sm text-rose-600">{{ $message }}</span>@enderror@endif</label>
+                            <label class="text-sm font-medium text-slate-700">Nama modul<input name="title" value="{{ old('title') }}" required maxlength="255" placeholder="Masukkan nama modul" class="mt-1 w-full rounded-lg border-gray-300">
+                                @if (old('_document_id') === null && $errors->has('title'))<span class="mt-1 block text-sm text-rose-600">{{ $errors->first('title') }}</span>@endif
+                            </label>
+                            <label class="text-sm font-medium text-slate-700">File modul (PDF, maksimal 20 MB)<input type="file" name="file" accept="application/pdf,.pdf" required class="mt-1 block w-full rounded-lg border border-slate-300 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2">
+                                @if (old('_document_id') === null && $errors->has('file'))<span class="mt-1 block text-sm text-rose-600">{{ $errors->first('file') }}</span>@endif
+                            </label>
                             <div class="flex justify-end gap-3 border-t border-indigo-100 pt-4"><button type="button" x-on:click="addOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Tambah Modul</button></div>
                         </form>
                     </section>

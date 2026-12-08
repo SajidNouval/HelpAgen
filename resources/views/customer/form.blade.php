@@ -7,7 +7,7 @@
                 <h2 class="text-xs font-bold tracking-[0.16em] text-slate-400">MENU</h2>
                 <nav class="mt-4 flex flex-col items-start gap-4" aria-label="Menu customer">
                     <a href="{{ route('customer.dashboard') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Dashboard</a>
-                    <a href="{{ route('customer.form') }}" aria-current="page" class="text-sm font-semibold uppercase tracking-wide text-sky-700">Form</a>
+                    <a href="{{ route('customer.form') }}" aria-current="page" class="text-sm font-semibold uppercase tracking-wide text-sky-700">Layanan Pengembangan Aplikasi</a>
                     <a href="{{ route('module-documents.index') }}" class="text-sm font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-950">Input Modul</a>
                 </nav>
             </aside>
