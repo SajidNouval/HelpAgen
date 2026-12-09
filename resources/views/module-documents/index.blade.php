@@ -23,7 +23,7 @@
                 <div class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end">
                     <form method="GET" action="{{ route('module-documents.index') }}" class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
                         <label class="w-full sm:w-64"><input type="search" name="q" aria-label="Cari modul" value="{{ $search }}" placeholder="Nama modul atau file..." class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></label>
-                        <button type="submit" class="rounded-lg border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">Cari</button>
+
                     </form>
                     <button type="button" x-on:click="addOpen = true" class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Modul</button>
                 </div>

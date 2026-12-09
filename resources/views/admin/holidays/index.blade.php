@@ -42,8 +42,8 @@
                     <div class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end">
                         <form method="GET" action="{{ route('admin.holidays.index') }}" class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
                             <label class="w-full sm:w-64"><input type="search" name="q" aria-label="Cari hari libur" value="{{ $filters['search'] }}" placeholder="Cari keterangan atau tanggal..." class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></label>
-                            <label class="w-full sm:w-44"><select name="list_year" aria-label="Filter tahun" x-on:change="$el.form.requestSubmit()" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"><option value="">Semua tahun</option>@foreach ($holidayYears as $holidayYear)<option value="{{ $holidayYear }}" @selected((string) $filters['listYear'] === (string) $holidayYear)>{{ $holidayYear }}</option>@endforeach</select></label>
-                            <button type="submit" class="rounded-lg border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">Cari</button>
+                            <label class="w-full sm:w-44"><select name="list_year" aria-label="Filter tahun" onchange="this.form.requestSubmit()" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"><option value="">Semua tahun</option>@foreach ($holidayYears as $holidayYear)<option value="{{ $holidayYear }}" @selected((string) $filters['listYear'] === (string) $holidayYear)>{{ $holidayYear }}</option>@endforeach</select></label>
+
                         </form>
                         <button type="button" x-on:click="addOpen = true" class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">+ Tambah Hari Libur</button>
                     </div>
