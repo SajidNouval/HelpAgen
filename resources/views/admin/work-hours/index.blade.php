@@ -5,7 +5,6 @@
         <div class="grid items-start gap-6 lg:grid-cols-4">
             @include('admin.partials.sidebar')
             <main class="min-w-0 space-y-6 lg:col-span-3">
-                <x-flash-messages />
                 <section class="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-7">
                     <h2 class="text-lg font-bold text-slate-900">Estimasi klasifikasi tugas</h2>
                     <p class="mt-1 text-sm leading-6 text-slate-600">Atur total jam untuk setiap klasifikasi. Sistem menghitung 8 jam efektif per hari kerja, dalam rentang pukul 08.00–16.00. Contoh: 9 jam = 1 hari kerja 1 jam.</p>

@@ -1,7 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><div><p class="text-sm font-medium text-sky-600">Portal Customer</p><h1 class="mt-1 text-2xl font-bold text-slate-900">Dashboard</h1></div></x-slot>
     <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
-        <x-flash-messages />
         <div class="grid items-start gap-6 lg:grid-cols-4">
             <aside class="border-b border-slate-200 pb-5 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6">
                 <h2 class="text-xs font-bold tracking-[0.16em] text-slate-400">MENU</h2>

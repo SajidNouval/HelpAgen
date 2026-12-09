@@ -10,7 +10,6 @@
         <div class="grid items-start gap-6 lg:grid-cols-4">
             @include('admin.partials.sidebar')
             <main class="min-w-0 space-y-8 lg:col-span-3">
-        <x-flash-messages />
         <section>
             <div class="mb-4 flex items-end justify-between gap-3">
                 <h2 class="text-xl font-bold text-slate-900">Semua Tugas</h2>

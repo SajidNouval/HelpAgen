@@ -4,7 +4,6 @@
         <div class="grid items-start gap-6 lg:grid-cols-4">
             @include('admin.partials.sidebar')
             <main x-data="{ addOpen: @js($errors->any() && old('_category_id') === null) }" x-on:keydown.escape.window="addOpen = false" class="min-w-0 lg:col-span-3">
-                <x-flash-messages />
                 <div class="mb-4 flex items-center justify-between gap-3"><h2 class="text-xl font-bold text-slate-900">Daftar Kategori</h2><span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ $categories->total() }} kategori</span></div>
                 <div class="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-end">
                     <form method="GET" action="{{ route('admin.categories.index') }}" class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
@@ -41,7 +40,7 @@
                                     </div>
 
                                     <div x-cloak x-show="deleteOpen" x-transition.opacity x-on:click.self="deleteOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-category-title-{{ $category->id }}">
-                                        <section x-show="deleteOpen" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 id="delete-category-title-{{ $category->id }}" class="text-lg font-bold text-slate-900">Hapus Kategori?</h2><p class="mt-2 text-sm leading-6 text-slate-600">Kategori <strong>{{ $category->name }}</strong> akan dihapus jika belum digunakan staff, proyek, atau tugas.</p><div class="mt-6 flex justify-end gap-3"><button type="button" x-on:click="deleteOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><form method="POST" action="{{ route('admin.categories.destroy', $category) }}">@csrf @method('DELETE')<button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">Ya, Hapus</button></form></div></section>
+                                        <section x-show="deleteOpen" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 id="delete-category-title-{{ $category->id }}" class="text-lg font-bold text-slate-900">Konfirmasi?</h2><div class="mt-6 flex justify-end gap-3"><button type="button" x-on:click="deleteOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Tidak</button><form data-confirm-skip="true" method="POST" action="{{ route('admin.categories.destroy', $category) }}">@csrf @method('DELETE')<button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">Iya</button></form></div></section>
                                     </div></td>
                                 </tr>
                             @empty
@@ -49,7 +48,7 @@
                             @endforelse
                         </tbody>
                     </table>
-                    <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $categories->firstItem() ?? 0 }}–{{ $categories->lastItem() ?? 0 }} dari {{ $categories->total() }} kategori</p>{{ $categories->links() }}</div>
+                    <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $categories->firstItem() ?? 0 }}â€“{{ $categories->lastItem() ?? 0 }} dari {{ $categories->total() }} kategori</p>{{ $categories->links() }}</div>
                 </section>
 
                 <div x-cloak x-show="addOpen" x-transition.opacity x-on:click.self="addOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-category-title">

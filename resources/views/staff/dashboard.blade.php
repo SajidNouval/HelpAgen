@@ -7,7 +7,6 @@
     </x-slot>
 
     <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
-        <x-flash-messages />
         <div class="grid items-start gap-6 lg:grid-cols-4">
             @include('staff.partials.sidebar')
 

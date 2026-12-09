@@ -2,7 +2,6 @@
     <x-slot name="header"><div><p class="text-sm font-medium text-indigo-600">Dokumen</p><h1 class="mt-1 text-2xl font-bold text-slate-900">Input Modul</h1></div></x-slot>
 
     <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
-        <x-flash-messages />
         <div class="grid items-start gap-6 lg:grid-cols-4">
             @if (auth()->user()->role === 'admin')
                 @include('admin.partials.sidebar')
@@ -65,7 +64,7 @@
                                             </section>
                                         </div>
                                         <div x-cloak x-show="deleteOpen" x-transition.opacity x-on:click.self="deleteOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-module-title-{{ $document->id }}">
-                                            <section x-show="deleteOpen" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 id="delete-module-title-{{ $document->id }}" class="text-lg font-bold text-slate-900">Hapus Modul?</h2><p class="mt-2 text-sm leading-6 text-slate-600">Modul <strong>{{ $document->title }}</strong> beserta file PDF-nya akan dihapus.</p><div class="mt-6 flex justify-end gap-3"><button type="button" x-on:click="deleteOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button><form method="POST" action="{{ route('module-documents.destroy', $document) }}">@csrf @method('DELETE')<button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">Ya, Hapus</button></form></div></section>
+                                            <section x-show="deleteOpen" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 id="delete-module-title-{{ $document->id }}" class="text-lg font-bold text-slate-900">Konfirmasi?</h2><div class="mt-6 flex justify-end gap-3"><button type="button" x-on:click="deleteOpen = false" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-slate-700">Tidak</button><form data-confirm-skip="true" method="POST" action="{{ route('module-documents.destroy', $document) }}">@csrf @method('DELETE')<button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">Iya</button></form></div></section>
                                         </div>
                                     @endif
                                     </td>
@@ -76,7 +75,7 @@
                             @endif
                         </tbody>
                     </table></div>
-                    <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $documents->firstItem() ?? 0 }}–{{ $documents->lastItem() ?? 0 }} dari {{ $documents->total() }} modul</p>{{ $documents->links() }}</div>
+                    <div class="flex flex-col gap-3 border-t border-indigo-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-xs text-slate-500">Menampilkan {{ $documents->firstItem() ?? 0 }}â€“{{ $documents->lastItem() ?? 0 }} dari {{ $documents->total() }} modul</p>{{ $documents->links() }}</div>
                 </section>
 
                 <div x-cloak x-show="addOpen" x-transition.opacity x-on:click.self="addOpen = false" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-module-title">

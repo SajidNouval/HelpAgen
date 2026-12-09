@@ -4,6 +4,77 @@ import Alpine from 'alpinejs';
 
 window.Alpine = Alpine;
 
+const initializeGlobalFeedback = () => {
+    document.querySelectorAll('.app-toast').forEach((toast) => {
+        window.setTimeout(() => {
+            toast.classList.add('opacity-0', '-translate-y-2');
+            window.setTimeout(() => toast.remove(), 300);
+        }, 4000);
+    });
+
+    const confirmation = document.querySelector('[data-global-confirmation]');
+    if (!confirmation) return;
+
+    const noButton = confirmation.querySelector('[data-confirm-no]');
+    const yesButton = confirmation.querySelector('[data-confirm-yes]');
+    let pendingForm = null;
+    let pendingSubmitter = null;
+
+    const closeConfirmation = () => {
+        confirmation.classList.add('hidden');
+        confirmation.classList.remove('flex');
+        pendingForm = null;
+        pendingSubmitter = null;
+    };
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if ((form.getAttribute('method') || 'GET').toUpperCase() === 'GET') return;
+        if (form.dataset.confirmSkip === 'true') return;
+        if (form.dataset.confirmApproved === 'true') {
+            delete form.dataset.confirmApproved;
+            return;
+        }
+
+        event.preventDefault();
+        pendingForm = form;
+        pendingSubmitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+        confirmation.classList.remove('hidden');
+        confirmation.classList.add('flex');
+        noButton.focus();
+    }, true);
+
+    noButton.addEventListener('click', closeConfirmation);
+    yesButton.addEventListener('click', () => {
+        if (!pendingForm || !pendingForm.reportValidity()) {
+            closeConfirmation();
+            return;
+        }
+
+        const form = pendingForm;
+        const submitter = pendingSubmitter;
+        closeConfirmation();
+        form.dataset.confirmApproved = 'true';
+
+        if (submitter && submitter.form === form) {
+            form.requestSubmit(submitter);
+        } else {
+            form.requestSubmit();
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !confirmation.classList.contains('hidden')) closeConfirmation();
+    });
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeGlobalFeedback, { once: true });
+} else {
+    initializeGlobalFeedback();
+}
+
 Alpine.data('holidayCalendar', (savedHolidays) => ({
     holidays: savedHolidays || {},
     selectedDate: null,

@@ -8,7 +8,6 @@
     </x-slot>
 
     <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
-        <x-flash-messages />
         <div class="grid items-start gap-6 lg:grid-cols-4">
             @include('staff.partials.sidebar')
 
@@ -36,7 +35,7 @@
                                         <td class="px-3 py-3"><div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
                                             <button type="button" x-on:click="detailOpen = true; $nextTick(() => $refs.detailClose.focus())" class="rounded-lg border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-50">Detail</button>
                                             @if (! $task->staff_id && $task->status === 'pending')
-                                                <form method="POST" action="{{ route('staff.tasks.accept', $task) }}" onsubmit="return confirm('Terima tugas ini?')">@csrf<button type="submit" class="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Terima</button></form>
+                                                <form method="POST" action="{{ route('staff.tasks.accept', $task) }}">@csrf<button type="submit" class="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Terima</button></form>
                                             @endif
                                         </div>@include('staff.partials.task-detail-modal', ['task' => $task])</td>
                                     </tr>
@@ -73,9 +72,9 @@
                                             <button type="button" x-on:click="detailOpen = true; $nextTick(() => $refs.detailClose.focus())" class="rounded-lg border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-50">Detail</button>
                                             @if ($task->status === 'in_progress')
                                                 <button type="button" x-on:click="logOpen = true; $nextTick(() => $refs.logInput.focus())" class="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Log</button>
-                                                <form method="POST" action="{{ route('staff.tasks.review', $task) }}" onsubmit="return confirm('Ajukan tugas ini untuk peninjauan akhir?')">@csrf<button type="submit" class="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Ajukan Peninjauan</button></form>
+                                                <form method="POST" action="{{ route('staff.tasks.review', $task) }}">@csrf<button type="submit" class="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Ajukan Peninjauan</button></form>
                                             @elseif ($task->status === 'in_review')
-                                                <form method="POST" action="{{ route('staff.tasks.complete', $task) }}" onsubmit="return confirm('Selesaikan tugas ini setelah peninjauan?')">@csrf<button type="submit" class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Selesaikan</button></form>
+                                                <form method="POST" action="{{ route('staff.tasks.complete', $task) }}">@csrf<button type="submit" class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Selesaikan</button></form>
                                             @elseif ($task->status === 'completed')
                                                 <a href="{{ route('staff.tasks.show', $task) }}" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Riwayat</a>
                                             @endif
