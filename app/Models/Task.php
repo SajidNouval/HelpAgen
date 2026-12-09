@@ -80,6 +80,7 @@ class Task extends Model
                 staff: $staff,
                 classification: $task->classification,
                 excludeTaskId: $task->exists ? $task->getKey() : null,
+                taskHoursOverride: (float) ($task->remaining_hours ?? $estimatedHours),
             );
 
             $task->start_date = $schedule['start_date']->toDateString();

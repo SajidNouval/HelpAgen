@@ -43,8 +43,7 @@ class AutoDeductTaskHours extends Command
         $staffIds = User::query()
             ->where('role', 'staff')
             ->whereHas('assignedTasks', fn ($query) => $query
-                ->where('status', Task::STATUS_IN_PROGRESS)
-                ->whereDate('start_date', '<=', $today->toDateString()))
+                ->where('status', Task::STATUS_IN_PROGRESS))
             ->pluck('id');
 
         $totalDeducted = 0.0;
@@ -75,28 +74,17 @@ class AutoDeductTaskHours extends Command
                 $tasks = Task::query()
                     ->where('staff_id', $staff->id)
                     ->where('status', Task::STATUS_IN_PROGRESS)
-                    ->whereDate('start_date', '<=', $today->toDateString())
                     ->orderBy('start_date')
                     ->orderBy('id')
                     ->lockForUpdate()
+                    ->with('activityLogs')
                     ->get();
 
-                $capacity = 0.0;
-                if ($tasks->isNotEmpty()) {
-                    // A 09:00 tick accounts for the elapsed 08:00–09:00 interval.
-                    $intervalEnd = $now->startOfHour();
-                    $intervalStart = $intervalEnd->subHour();
-                    $workStartedAt = TaskActivityLog::query()
-                        ->where('task_id', $tasks->first()->id)
-                        ->where('type', 'work_started')
-                        ->oldest('happened_at')
-                        ->value('happened_at');
-                    $effectiveStart = $workStartedAt
-                        ? CarbonImmutable::parse($workStartedAt, $timezone)->max($intervalStart)
-                        : $intervalStart;
-                    $elapsedSeconds = min(3600, max(0, $intervalEnd->getTimestamp() - $effectiveStart->getTimestamp()));
-                    $capacity = max(0, (float) ($staff->daily_effective_hours ?? 8) / 8 * ($elapsedSeconds / 3600));
-                }
+                // A tick accounts for the elapsed hour immediately before it (09:00 = 08:00–09:00).
+                $intervalEnd = $now->startOfHour();
+                $intervalStart = $intervalEnd->subHour();
+                $effectiveHoursPerClockHour = max(0, (float) ($staff->daily_effective_hours ?? 8) / 8);
+                $workCursor = $intervalStart;
 
                 foreach ($tasks as $task) {
                     $projectIds[] = $task->project_id;
@@ -104,24 +92,34 @@ class AutoDeductTaskHours extends Command
 
                     if ($remaining <= 0) {
                         $task->update([
-                            'actual_hours' => $calculator->actualHoursForTask($task, $now),
+                            'actual_hours' => $calculator->actualHoursForTask($task, $intervalEnd),
                             'remaining_hours' => 0,
                             'status' => Task::STATUS_IN_REVIEW,
                         ]);
-                        $activityLogger->record($task, null, 'review_requested', 'Sisa jam mencapai nol; tugas diajukan otomatis untuk peninjauan.');
+                        $activityLogger->record($task, null, 'review_requested', 'Sisa jam mencapai nol; tugas diajukan otomatis untuk peninjauan.', $intervalEnd);
                         $reviewed++;
 
                         continue;
                     }
 
-                    if ($capacity <= 0) {
-                        continue;
+                    $latestAssignment = $task->activityLogs->last(fn (TaskActivityLog $event): bool => in_array($event->type, ['admin_assigned', 'staff_accepted'], true));
+                    $taskStart = $latestAssignment
+                        ? $workCursor->max(CarbonImmutable::parse($latestAssignment->happened_at, $timezone))
+                        : $workCursor;
+                    if ($taskStart->greaterThanOrEqualTo($intervalEnd)) {
+                        break;
                     }
 
+                    $capacity = ($intervalEnd->getTimestamp() - $taskStart->getTimestamp()) / 3600 * $effectiveHoursPerClockHour;
+                    if ($capacity <= 0) {
+                        break;
+                    }
+
+                    $activityLogger->startWorkIfNeeded($task, $staff, $taskStart);
                     $hoursSpent = min($capacity, $remaining);
                     $task->remaining_hours = max(0, round($remaining - $hoursSpent, 2));
                     if ($task->remaining_hours <= 0) {
-                        $task->actual_hours = $calculator->actualHoursForTask($task, $now);
+                        $task->actual_hours = $calculator->actualHoursForTask($task, $intervalEnd);
                         $task->status = Task::STATUS_IN_REVIEW;
                         $reviewed++;
                     }
@@ -139,12 +137,14 @@ class AutoDeductTaskHours extends Command
                         null,
                         'auto_progress',
                         sprintf('Sistem mencatat progres otomatis sebesar %.2f jam.', $hoursSpent),
+                        $intervalEnd,
                     );
                     if ($task->status === Task::STATUS_IN_REVIEW) {
-                        $activityLogger->record($task, null, 'review_requested', 'Sisa jam mencapai nol; tugas diajukan otomatis untuk peninjauan.');
+                        $activityLogger->record($task, null, 'review_requested', 'Sisa jam mencapai nol; tugas diajukan otomatis untuk peninjauan.', $intervalEnd);
                     }
 
-                    $capacity -= $hoursSpent;
+                    $clockSecondsSpent = (int) round($hoursSpent / $effectiveHoursPerClockHour * 3600);
+                    $workCursor = $taskStart->addSeconds($clockSecondsSpent);
                     $deducted += $hoursSpent;
                 }
 
@@ -153,6 +153,8 @@ class AutoDeductTaskHours extends Command
                         Project::query()->whereKey($projectId)->update(['status' => 'completed']);
                     }
                 }
+
+                $calculator->rescheduleStaffQueue($staff, $now);
 
                 return [$deducted, $reviewed];
             });

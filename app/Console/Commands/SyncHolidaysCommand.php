@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Holiday;
+use App\Services\WorkHourCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -16,7 +17,7 @@ class SyncHolidaysCommand extends Command
 
     protected $description = 'Sinkronkan hari libur nasional Indonesia dari API';
 
-    public function handle(): int
+    public function handle(WorkHourCalculator $calculator): int
     {
         $year = (int) ($this->argument('year') ?: CarbonImmutable::now(config('app.timezone'))->year);
 
@@ -76,6 +77,7 @@ class SyncHolidaysCommand extends Command
         }
 
         Holiday::query()->upsert($rows, ['holiday_date'], ['description', 'updated_at']);
+        $calculator->rescheduleAllStaffQueues();
 
         $this->info(count($rows)." tanggal libur berhasil disinkronkan untuk tahun {$year} dari {$source}.");
 

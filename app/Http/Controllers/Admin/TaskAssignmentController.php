@@ -101,11 +101,10 @@ class TaskAssignmentController extends Controller
                 $lockedTask,
                 $request->user(),
                 'admin_assigned',
-                'Tugas ditugaskan Admin kepada '.$staff->name.'.',
+                'Tugas ditugaskan Admin kepada '.$staff->name.' dan masuk ke antrean kerja staff.',
             );
-            $activityLogger->record($lockedTask, $staff, 'work_started', 'Tugas langsung mulai dikerjakan setelah di-assign Admin.');
         });
 
-        return back()->with('success', 'Tugas berhasil di-assign dan langsung mulai dikerjakan oleh staff.');
+        return back()->with('success', 'Tugas berhasil ditugaskan dan masuk ke antrean kerja staff.');
     }
 }

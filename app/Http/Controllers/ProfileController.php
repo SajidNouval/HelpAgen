@@ -42,11 +42,23 @@ class ProfileController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        abort_if(
+            $request->user()->role === 'staff',
+            403,
+            'Akun Staff hanya dapat dihapus oleh Admin.'
+        );
+
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
         ]);
 
         $user = $request->user();
+
+        if ($user->role === 'customer' && $user->customerProjects()->exists()) {
+            return back()->withErrors([
+                'account' => 'Akun tidak dapat dihapus karena masih memiliki riwayat proyek. Data proyek dan tugas dipertahankan; hubungi Admin jika perlu bantuan terkait akun ini.',
+            ], 'userDeletion');
+        }
 
         Auth::logout();
 

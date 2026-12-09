@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
+use App\Services\WorkHourCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command as ConsoleCommand;
 use Illuminate\Http\RedirectResponse;
@@ -58,7 +59,7 @@ class HolidayController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, WorkHourCalculator $calculator): RedirectResponse
     {
         $validated = $request->validate([
             'holiday_date' => ['required', 'date', 'unique:holidays,holiday_date'],
@@ -70,11 +71,12 @@ class HolidayController extends Controller
         ]);
 
         Holiday::create($validated);
+        $calculator->rescheduleAllStaffQueues();
 
         return back()->with('success', 'Hari libur berhasil ditambahkan.');
     }
 
-    public function update(Request $request, Holiday $holiday): RedirectResponse
+    public function update(Request $request, Holiday $holiday, WorkHourCalculator $calculator): RedirectResponse
     {
         $validated = $request->validate([
             'holiday_date' => ['required', 'date', Rule::unique('holidays', 'holiday_date')->ignore($holiday->id)],
@@ -82,13 +84,15 @@ class HolidayController extends Controller
         ], ['description.required' => 'Keterangan wajib diisi.']);
 
         $holiday->update($validated);
+        $calculator->rescheduleAllStaffQueues();
 
         return back()->with('success', 'Hari libur berhasil diperbarui.');
     }
 
-    public function destroy(Holiday $holiday): RedirectResponse
+    public function destroy(Holiday $holiday, WorkHourCalculator $calculator): RedirectResponse
     {
         $holiday->delete();
+        $calculator->rescheduleAllStaffQueues();
 
         return back()->with('success', 'Hari libur berhasil dihapus.');
     }

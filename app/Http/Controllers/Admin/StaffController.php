@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Task;
 use App\Models\User;
+use App\Services\WorkHourCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -56,7 +59,7 @@ class StaffController extends Controller
         return back()->with('success', 'Staff berhasil ditambahkan.');
     }
 
-    public function update(Request $request, User $staff): RedirectResponse
+    public function update(Request $request, User $staff, WorkHourCalculator $calculator): RedirectResponse
     {
         abort_unless($staff->role === 'staff', 404);
 
@@ -77,6 +80,7 @@ class StaffController extends Controller
         unset($validated['password'], $validated['category_ids']);
         $staff->fill([...$validated, 'category_id' => $categoryIds[0] ?? null, 'role' => 'staff'])->save();
         $staff->categories()->sync($categoryIds);
+        $calculator->rescheduleStaffQueue($staff->fresh());
 
         return back()->with('success', 'Data staff berhasil diperbarui.');
     }
@@ -84,9 +88,29 @@ class StaffController extends Controller
     public function destroy(User $staff): RedirectResponse
     {
         abort_unless($staff->role === 'staff', 404);
-        $staff->delete();
 
-        return back()->with('success', 'Staff berhasil dihapus. Tugas aktifnya kembali ke antrean admin.');
+        DB::transaction(function () use ($staff): void {
+            $lockedStaff = User::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+
+            $lockedStaff->assignedTasks()
+                ->where('status', '!=', Task::STATUS_COMPLETED)
+                ->lockForUpdate()
+                ->get()
+                ->each(function ($task): void {
+                    $task->forceFill([
+                        'staff_id' => null,
+                        'status' => Task::STATUS_PENDING,
+                        'remaining_hours' => $task->estimated_hours,
+                        'actual_hours' => null,
+                        'start_date' => null,
+                        'estimated_end_date' => null,
+                    ])->save();
+                });
+
+            $lockedStaff->delete();
+        });
+
+        return back()->with('success', 'Staff berhasil dihapus. Semua tugas yang belum selesai kembali ke antrean pending dan akan dijadwalkan ulang saat ditugaskan.');
     }
 
     private function messages(): array

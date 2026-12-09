@@ -30,9 +30,9 @@
                     const days = Math.floor(total / 8);
                     const remainder = Math.round((total - days * 8) * 100) / 100;
                     const format = number => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(number);
-                    if (days && remainder) return `${format(days)} hari kerja ${format(remainder)} jam`;
+                    if (days && remainder) return `${format(days)} hari kerja`;
                     if (days) return `${format(days)} hari kerja`;
-                    return `${format(remainder)} jam`;
+                    
                 },
                 classificationSummary(value) {
                     const hours = Number(value) || 0;

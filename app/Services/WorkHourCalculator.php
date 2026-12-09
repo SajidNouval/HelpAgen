@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\ClassificationEstimate;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\WorkLog;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use InvalidArgumentException;
@@ -34,6 +35,7 @@ class WorkHourCalculator
         string $classification,
         ?CarbonInterface $fromDate = null,
         ?int $excludeTaskId = null,
+        ?float $taskHoursOverride = null,
     ): array {
         // One staff member has one shared queue, even when their tasks span several categories.
         $queue = $staff->assignedTasks()
@@ -52,7 +54,67 @@ class WorkHourCalculator
             queuedHours: $queuedHours,
             fromDate: $fromDate ?? CarbonImmutable::now(config('app.timezone')),
             holidays: $holidays->all(),
+            taskHoursOverride: $taskHoursOverride,
         );
+    }
+
+    /** Recalculate dates for every active task in one staff member's shared queue. */
+    public function rescheduleStaffQueue(User $staff, ?CarbonInterface $fromDate = null): void
+    {
+        $queue = $staff->assignedTasks()
+            ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS])
+            ->orderBy('start_date')
+            ->orderBy('id')
+            ->get();
+
+        if ($queue->isEmpty()) {
+            return;
+        }
+
+        $dailyHours = (float) ($staff->daily_effective_hours ?: 8);
+        $holidays = Holiday::query()->pluck('holiday_date')->all();
+        $cursorDate = $fromDate ?? CarbonImmutable::now(config('app.timezone'));
+        $queuedHours = 0.0;
+
+        foreach ($queue as $task) {
+            $remainingHours = (float) $task->remaining_hours;
+            if ($remainingHours <= 0) {
+                if ($task->start_date !== null || $task->estimated_end_date !== null) {
+                    $task->forceFill(['start_date' => null, 'estimated_end_date' => null])->saveQuietly();
+                }
+
+                continue;
+            }
+
+            $schedule = $this->calculate(
+                classification: $task->classification,
+                dailyEffectiveHours: $dailyHours,
+                queuedHours: $queuedHours,
+                fromDate: $cursorDate,
+                holidays: $holidays,
+                taskHoursOverride: $remainingHours,
+            );
+
+            $startDate = $schedule['start_date']->toDateString();
+            $endDate = $schedule['estimated_end_date']->toDateString();
+            if ($task->start_date?->toDateString() !== $startDate || $task->estimated_end_date?->toDateString() !== $endDate) {
+                $task->forceFill([
+                    'start_date' => $startDate,
+                    'estimated_end_date' => $endDate,
+                ])->saveQuietly();
+            }
+
+            $queuedHours += $remainingHours;
+        }
+    }
+
+    /** Recalculate all active staff queues after the working calendar changes. */
+    public function rescheduleAllStaffQueues(?CarbonInterface $fromDate = null): void
+    {
+        User::query()
+            ->where('role', 'staff')
+            ->get()
+            ->each(fn (User $staff) => $this->rescheduleStaffQueue($staff, $fromDate));
     }
 
     /**
@@ -317,10 +379,46 @@ class WorkHourCalculator
         $events = $task->relationLoaded('activityLogs')
             ? $task->activityLogs
             : $task->activityLogs()->get();
-        $startedAt = $events->firstWhere('type', 'work_started')?->happened_at;
+
+        $latestAssignment = $events->last(fn ($event) => in_array($event->type, ['admin_assigned', 'staff_accepted'], true));
+        $isAfterLatestAssignment = fn ($event): bool => $latestAssignment === null || $event->id > $latestAssignment->id;
+        $startedAt = $events->last(fn ($event) => $event->type === 'work_started'
+            && ! str_starts_with($event->message, 'Tugas langsung mulai dikerjakan setelah')
+            && ! str_starts_with($event->message, 'Tugas mulai dikerjakan otomatis setelah penugasan')
+            && $isAfterLatestAssignment($event))?->happened_at;
+
+        // A manually entered first daily update is also evidence that work began.
+        $startedAt ??= $events->first(fn ($event) => $event->type === 'daily_update' && $isAfterLatestAssignment($event))?->happened_at;
+
+        // Recover the start of an older auto-deducted task whose only start marker was assignment.
         if (! $startedAt) {
-            $startedAt = $task->created_at;
+            $firstAutoLog = $task->workLogs()
+                ->where('notes', 'Auto-deduct jam kerja efektif harian')
+                ->orderBy('id')
+                ->first();
+
+            if ($firstAutoLog) {
+                $createdAt = CarbonImmutable::parse($firstAutoLog->created_at, config('app.timezone'));
+                $slotEnd = $createdAt->startOfHour();
+                $slotStart = $slotEnd->subHour();
+                $previousSlotHours = (float) WorkLog::query()
+                    ->where('staff_id', $firstAutoLog->staff_id)
+                    ->whereDate('work_date', $firstAutoLog->work_date)
+                    ->where('notes', 'Auto-deduct jam kerja efektif harian')
+                    ->where('created_at', '>=', $slotEnd->format('Y-m-d H:i:s'))
+                    ->where('created_at', '<', $slotEnd->addHour()->format('Y-m-d H:i:s'))
+                    ->where('id', '<', $firstAutoLog->id)
+                    ->sum('hours_spent');
+                $dailyHours = (float) ($task->staff?->daily_effective_hours ?: 8);
+                $clockSeconds = (int) round($previousSlotHours / ($dailyHours / 8) * 3600);
+                $startedAt = $slotStart->addSeconds($clockSeconds);
+
+                if ($latestAssignment) {
+                    $startedAt = $startedAt->max(CarbonImmutable::parse($latestAssignment->happened_at, config('app.timezone')));
+                }
+            }
         }
+
         if (! $startedAt) {
             return 0.0;
         }
@@ -346,8 +444,13 @@ class WorkHourCalculator
         float $queuedHours,
         CarbonInterface $fromDate,
         iterable $holidays = [],
+        ?float $taskHoursOverride = null,
     ): array {
-        $taskHours = $this->hoursForClassification($classification);
+        $taskHours = $taskHoursOverride ?? $this->hoursForClassification($classification);
+
+        if ($taskHours <= 0) {
+            throw new InvalidArgumentException('Estimasi jam tugas harus lebih dari 0.');
+        }
 
         if ($dailyEffectiveHours <= 0) {
             throw new InvalidArgumentException('Jam kerja efektif harian harus lebih dari 0.');
@@ -364,17 +467,44 @@ class WorkHourCalculator
                 : substr((string) $holiday, 0, 10);
         }
 
-        $cursor = CarbonImmutable::instance($fromDate)->startOfDay();
-        $cursor = $this->nextWorkingDayOnOrAfter($cursor, $holidayDates);
+        // Callers supply application-local time; keeping this calculation pure also makes explicit test dates deterministic.
+        $localNow = CarbonImmutable::instance($fromDate);
+        $cursor = $this->nextWorkingDayOnOrAfter($localNow->startOfDay(), $holidayDates);
+        $workdayStart = $cursor->setTime(8, 0);
+        $workdayEnd = $cursor->setTime(16, 0);
+        $effectiveStart = $cursor->isSameDay($localNow)
+            ? $localNow->max($workdayStart)
+            : $workdayStart;
+        $availableToday = $effectiveStart->lessThan($workdayEnd)
+            ? ($workdayEnd->getTimestamp() - $effectiveStart->getTimestamp()) / 3600 * ($dailyEffectiveHours / 8)
+            : 0.0;
+
+        if ($availableToday <= 0) {
+            $cursor = $this->nextWorkingDayOnOrAfter($cursor->addDay(), $holidayDates);
+            $availableToday = $dailyEffectiveHours;
+        }
+
         $remainingQueue = $queuedHours;
+
+        if ($remainingQueue >= $availableToday) {
+            $remainingQueue -= $availableToday;
+            $cursor = $this->nextWorkingDayOnOrAfter($cursor->addDay(), $holidayDates);
+            $availableToday = $dailyEffectiveHours;
+        } else {
+            $availableToday -= $remainingQueue;
+            $remainingQueue = 0.0;
+        }
 
         while ($remainingQueue >= $dailyEffectiveHours) {
             $remainingQueue -= $dailyEffectiveHours;
             $cursor = $this->nextWorkingDayOnOrAfter($cursor->addDay(), $holidayDates);
         }
 
+        if ($remainingQueue > 0) {
+            $availableToday -= $remainingQueue;
+        }
+
         $startDate = $cursor;
-        $availableToday = $dailyEffectiveHours - $remainingQueue;
         $remainingTaskHours = $taskHours;
 
         while ($remainingTaskHours > 0) {

@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TaskController extends Controller
@@ -184,16 +185,15 @@ class TaskController extends Controller
                 $lockedTask,
                 $assignedStaff,
                 'staff_accepted',
-                'Tugas diterima oleh '.$assignedStaff->name.'.',
+                'Tugas diterima oleh '.$assignedStaff->name.' dan masuk ke antrean kerja staff.',
             );
-            $activityLogger->record($lockedTask, $assignedStaff, 'work_started', 'Tugas langsung mulai dikerjakan setelah diterima.');
             DB::table('task_claims')->where('task_id', $lockedTask->id)->delete();
 
             return (int) $winner->staff_id;
         });
 
         if ($winnerId === (int) $staff->id) {
-            return back()->with('success', 'Tugas berhasil diterima dan langsung mulai dikerjakan.');
+            return back()->with('success', 'Tugas berhasil diterima dan masuk ke antrean kerja Anda.');
         }
 
         if ($winnerId !== null) {
@@ -254,12 +254,23 @@ class TaskController extends Controller
         ]);
 
         $happenedAt = CarbonImmutable::parse($validated['happened_at'], config('app.timezone'));
+        $assignedAt = $task->activityLogs()
+            ->whereIn('type', ['admin_assigned', 'staff_accepted'])
+            ->latest('happened_at')
+            ->value('happened_at');
+        if ($assignedAt && $happenedAt->lessThan(CarbonImmutable::parse($assignedAt, config('app.timezone')))) {
+            throw ValidationException::withMessages([
+                'happened_at' => 'Waktu catatan tidak boleh sebelum tugas ditugaskan atau diterima.',
+            ]);
+        }
 
         DB::transaction(function () use ($request, $task, $activityLogger, $validated, $happenedAt): void {
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_unless((int) $lockedTask->staff_id === (int) $request->user()->id, 404);
             abort_unless($lockedTask->status === Task::STATUS_IN_PROGRESS, 409);
+            $this->ensureTaskIsAtQueueHead($lockedTask);
 
+            $activityLogger->startWorkIfNeeded($lockedTask, $request->user(), $happenedAt);
             $activityLogger->record($lockedTask, $request->user(), 'daily_update', $validated['message'], $happenedAt);
         });
 
@@ -275,6 +286,7 @@ class TaskController extends Controller
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
             abort_unless((int) $lockedTask->staff_id === (int) $request->user()->id, 403);
             abort_unless($lockedTask->status === Task::STATUS_IN_PROGRESS, 409);
+            $this->ensureTaskIsAtQueueHead($lockedTask);
             $lockedTask->actual_hours = $calculator->actualHoursForTask($lockedTask, now(config('app.timezone')));
             $lockedTask->update([
                 'actual_hours' => $lockedTask->actual_hours,
@@ -282,9 +294,32 @@ class TaskController extends Controller
                 'status' => Task::STATUS_IN_REVIEW,
             ]);
             $activityLogger->record($lockedTask, $request->user(), 'review_requested', 'Staff mengajukan tugas untuk peninjauan akhir.');
+            $calculator->rescheduleStaffQueue($request->user());
         });
 
         return back()->with('success', 'Tugas berhasil diajukan untuk peninjauan akhir.');
+    }
+
+    private function ensureTaskIsAtQueueHead(Task $task): void
+    {
+        if (! $task->start_date) {
+            return;
+        }
+
+        $hasEarlierTask = Task::query()
+            ->where('staff_id', $task->staff_id)
+            ->whereIn('status', [Task::STATUS_PENDING, Task::STATUS_IN_PROGRESS])
+            ->where('id', '!=', $task->id)
+            ->where(function ($query) use ($task): void {
+                $query->where('start_date', '<', $task->start_date->toDateString())
+                    ->orWhere(function ($sameDay) use ($task): void {
+                        $sameDay->whereDate('start_date', $task->start_date->toDateString())
+                            ->where('id', '<', $task->id);
+                    });
+            })
+            ->exists();
+
+        abort_if($hasEarlierTask, 409, 'Tugas masih menunggu antrean tugas sebelumnya.');
     }
 
     public function complete(Request $request, Task $task, TaskActivityLogger $activityLogger, WorkHourCalculator $calculator): RedirectResponse
